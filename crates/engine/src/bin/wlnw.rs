@@ -24,7 +24,9 @@
 //!   wlnw answers-load <project.wlnw> <file.wlnr> [label]        another reviewer's answers
 //!   wlnw agreement <project.wlnw> [reviewer]         agreement per species and disagreements
 //!   wlnw settle <project.wlnw> <reviewer> <detection id> yes|no|unsure
-//!   wlnw export <project.wlnw> csv|wdx|dwca|raven|kaleidoscope|camtrapdp|occupancy-day|occupancy-week <out>
+//!   wlnw export <project.wlnw> csv|wdx|dwca|raven|audacity|kaleidoscope|camtrapdp|occupancy-day|occupancy-week <out> [from] [to]
+//!                                                   raven: one table per site; audacity: labels per recording (both into folder <out>)
+//!                                                   occupancy: optional first and last day, YYYY-MM-DD (use - for no limit)
 //!   wlnw publish <project.wlnw> <dataset id> [--submit]   (key in WLNW_UPLOAD_KEY)
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
@@ -159,16 +161,19 @@ fn main() -> Result<()> {
                 Some("csv") => (export::csv(&p, out), "CSV"),
                 Some("wdx") => (export::wdx(&p, out), "WDX"),
                 Some("dwca") => (export::dwca(&p, out), "a Darwin Core Archive"),
-                Some("raven") => (export::raven_audacity(&p, out), "Raven and Audacity tables"),
+                Some("raven") => (export::raven(&p, out), "Raven selection tables"),
+                Some("audacity") => (export::audacity(&p, out), "Audacity labels"),
                 Some("kaleidoscope") => (export::kaleidoscope(&p, out), "a Kaleidoscope id.csv"),
                 Some("camtrapdp") => (images::camtrapdp(&p, out).map(|r| { eprintln!("{} deployments, {} images, {} observations; left out: {} images with people, {} without a time or place",
                     r.deployments, r.media, r.observations, r.left_out_people, r.left_out_no_time_or_place); r.observations }), "a Camtrap DP package"),
                 Some(f @ ("occupancy-day" | "occupancy-week")) => {
                     let per = if f == "occupancy-day" { occupancy::Period::Day } else { occupancy::Period::Week };
-                    (occupancy::export(&p, out, per).map(|r| { eprintln!("{} species x {} sites x {} periods; effort in {}; {} recordings without a time left out",
+                    let lim = |i: usize| a.get(i).map(String::as_str).filter(|s| *s != "-");
+                    let range = occupancy::Range::parse(lim(5), lim(6))?;
+                    (occupancy::export(&p, out, per, range).map(|r| { eprintln!("{} species x {} sites x {} periods; effort in {}; {} recordings without a time left out",
                         r.species, r.sites, r.periods, r.effort_file, r.files_without_time); r.detections }), "occupancy tables")
                 }
-                _ => bail!("format: csv, wdx, dwca, raven, kaleidoscope, camtrapdp, occupancy-day or occupancy-week"),
+                _ => bail!("format: csv, wdx, dwca, raven, audacity, kaleidoscope, camtrapdp, occupancy-day or occupancy-week"),
             };
             history::log(&p, "export", &t, &r, |k| format!("Exported {} detections as {name} to {} (command line)", history::n(*k as i64), out.display()), "Export failed");
             let n = r?;

@@ -15,7 +15,8 @@ the species on your own computer, helps you check them in minutes, and exports t
   refits that species' threshold so what you keep is right at least 90% of the time.
 - **Wildlife Network Classifier.** Learns your local species from your review answers and from clips you name, including
   species no model knows. Find more like a clip, train, and share the classifier with others.
-- **Export.** Darwin Core Archive for GBIF, WDX, Raven and Audacity tables, CSV, or publish to a Wildlife Network
+- **Export.** Darwin Core Archive for GBIF, WDX, Raven selection tables (one per site), Audacity labels, occupancy
+  tables, CSV, or publish to a Wildlife Network
   dataset with credit to its authors.
 
 ## See it work

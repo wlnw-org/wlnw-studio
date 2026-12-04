@@ -4,6 +4,9 @@
 //! - `<name>-effort.csv`: one row per site, the same columns, minutes of analysed recording.
 //! Days are the recorder's local calendar days; weeks start on Monday. A recording that runs past midnight counts towards
 //! both days. Recordings without a known start time cannot be placed in a day and are left out (counted in the report).
+//! An optional date range (local days, both ends included) leaves out days before and after it, for example the
+//! incomplete first and last days of a deployment: effort and detections count only days inside the range, and a week
+//! is kept when any of its days with recordings fall inside it.
 use crate::store::Project;
 use anyhow::{bail, Result};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
@@ -31,7 +34,41 @@ pub fn effort_path(out: &Path) -> PathBuf {
     out.with_file_name(format!("{stem}-effort.csv"))
 }
 
-pub fn export(p: &Project, out: &Path, per: Period) -> Result<OccupancyReport> {
+/// Optional first and last local day to include (both inclusive); `None` on either side keeps everything on that side.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Range { pub from: Option<NaiveDate>, pub to: Option<NaiveDate> }
+
+impl Range {
+    pub fn contains(&self, d: NaiveDate) -> bool { self.from.is_none_or(|f| d >= f) && self.to.is_none_or(|t| d <= t) }
+    /// From "YYYY-MM-DD" strings; an empty string means no limit on that side.
+    pub fn parse(from: Option<&str>, to: Option<&str>) -> Result<Range> {
+        let day = |s: Option<&str>| -> Result<Option<NaiveDate>> {
+            match s.map(str::trim).filter(|s| !s.is_empty()) {
+                None => Ok(None),
+                Some(s) => NaiveDate::parse_from_str(s, "%Y-%m-%d").map(Some).map_err(|_| anyhow::anyhow!("dates are written YYYY-MM-DD, not {s}")),
+            }
+        };
+        let r = Range { from: day(from)?, to: day(to)? };
+        if let (Some(f), Some(t)) = (r.from, r.to) { if f > t { bail!("the first day ({f}) is after the last day ({t})"); } }
+        Ok(r)
+    }
+}
+
+/// The first and last local day with analysed recordings, to offer as the default range.
+pub fn recording_days(p: &Project) -> Result<Option<(NaiveDate, NaiveDate)>> {
+    let mut st = p.db.prepare("SELECT f.start_local, f.duration_s FROM files f
+        WHERE f.duration_s IS NOT NULL AND f.start_local IS NOT NULL AND EXISTS (SELECT 1 FROM file_models m WHERE m.file_id = f.id AND m.status = 'done')")?;
+    let rows: Vec<(String, f64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    let mut span: Option<(NaiveDate, NaiveDate)> = None;
+    for (s, dur) in rows {
+        let Ok(t0) = NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S") else { continue };
+        let end = (t0 + Duration::milliseconds(((dur.max(0.0) * 1000.0) as i64 - 1).max(0))).date();
+        span = Some(match span { None => (t0.date(), end), Some((a, b)) => (a.min(t0.date()), b.max(end)) });
+    }
+    Ok(span)
+}
+
+pub fn export(p: &Project, out: &Path, per: Period, range: Range) -> Result<OccupancyReport> {
     // Analysed recordings only: a file no model has finished is not effort.
     let mut st = p.db.prepare("SELECT f.id, f.deployment_id, f.start_local, f.duration_s FROM files f
         WHERE f.duration_s IS NOT NULL AND EXISTS (SELECT 1 FROM file_models m WHERE m.file_id = f.id AND m.status = 'done')")?;
@@ -46,12 +83,15 @@ pub fn export(p: &Project, out: &Path, per: Period) -> Result<OccupancyReport> {
         while left > 1e-6 {
             let midnight = (t.date() + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap();
             let seg = left.min((midnight - t).num_milliseconds() as f64 / 1000.0).max(1e-3);
-            *effort.entry((dep, key(t, per))).or_default() += seg;
+            if range.contains(t.date()) { *effort.entry((dep, key(t, per))).or_default() += seg; }
             t += Duration::milliseconds((seg * 1000.0).round() as i64);
             left -= seg;
         }
     }
-    if effort.is_empty() { bail!("No analysed recordings with a known start time yet, so there is nothing to put in days."); }
+    if effort.is_empty() {
+        if range != Range::default() { bail!("No analysed recordings fall between the dates chosen."); }
+        bail!("No analysed recordings with a known start time yet, so there is nothing to put in days.");
+    }
 
     let mut detected: BTreeSet<(i64, i64, NaiveDate)> = BTreeSet::new(); // species, site, period
     let mut names: BTreeMap<i64, (String, String)> = BTreeMap::new();
@@ -59,6 +99,7 @@ pub fn export(p: &Project, out: &Path, per: Period) -> Result<OccupancyReport> {
     for d in p.accepted()? {
         let Some(&(dep, t0)) = start.get(&d.file_id) else { continue };
         let t = t0 + Duration::milliseconds((d.start_s * 1000.0) as i64);
+        if !range.contains(t.date()) { continue; }
         detected.insert((d.label, dep, key(t, per)));
         names.entry(d.label).or_insert((d.scientific.clone(), d.common.clone()));
         used += 1;
@@ -119,7 +160,7 @@ mod tests {
             -- 45 min into file 1 = 00:15 on 2 June.
             INSERT INTO detections (file_id, model, start_s, end_s, species, confidence, in_range) VALUES (1, 'birdnet-2.4', 2700, 2703, 1, 0.9, 1);").unwrap();
         let out = dir.path().join("occ.csv");
-        let r = export(&p, &out, Period::Day).unwrap();
+        let r = export(&p, &out, Period::Day, Range::default()).unwrap();
         assert_eq!((r.species, r.sites, r.periods, r.detections, r.files_without_time), (1, 2, 4, 1, 1));
         let occ = std::fs::read_to_string(&out).unwrap();
         let lines: Vec<&str> = occ.lines().collect();
@@ -129,10 +170,63 @@ mod tests {
         let eff = std::fs::read_to_string(dir.path().join("occ-effort.csv")).unwrap();
         assert_eq!(eff.lines().nth(1).unwrap(), "A,51.5,-0.1,30.0,30.0,0.0,10.0");
 
-        let w = export(&p, &out, Period::Week).unwrap();
+        let w = export(&p, &out, Period::Week, Range::default()).unwrap();
         assert_eq!(w.periods, 2); // Sunday 1 June 2025 ends the week of 26 May; 2 to 4 June are in the week of 2 June
         let occ = std::fs::read_to_string(&out).unwrap();
         assert!(occ.starts_with("scientific_name,common_name,site,latitude,longitude,2025-05-26,2025-06-02\n"));
         assert!(occ.contains("A,51.5,-0.1,0,1\n") && occ.contains("B,51.6,-0.2,0,NA\n"));
+    }
+
+    /// A project over five days, 1 to 5 June 2026 (Monday to Friday), with a detection on every day at site A.
+    fn five_days(dir: &Path) -> Project {
+        let p = Project::open(&dir.join("t.wlnw")).unwrap();
+        p.db.execute_batch("INSERT INTO deployments (id, name, folder, serial, lat, lon) VALUES (1, 'A', '/a', 'A', 51.5, -0.1);
+            INSERT INTO species (id, scientific, common) VALUES (1, 'Turdus merula', 'Eurasian Blackbird');").unwrap();
+        for day in 1..=5 {
+            p.db.execute_batch(&format!("INSERT INTO files (id, deployment_id, path, start_local, duration_s) VALUES ({day}, 1, '/a/{day}.wav', '2026-06-0{day} 12:00:00', 600);
+                INSERT INTO file_models (file_id, model, status, processed_at) VALUES ({day}, 'birdnet-2.4', 'done', '');
+                INSERT INTO detections (file_id, model, start_s, end_s, species, confidence, in_range) VALUES ({day}, 'birdnet-2.4', 10, 13, 1, 0.9, 1);")).unwrap();
+        }
+        p
+    }
+
+    #[test]
+    fn date_range_trims_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = five_days(dir.path());
+        assert_eq!(recording_days(&p).unwrap(), Some((NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(), NaiveDate::from_ymd_opt(2026, 6, 5).unwrap())));
+        let out = dir.path().join("occ.csv");
+        let r = export(&p, &out, Period::Day, Range::parse(Some("2026-06-02"), Some("2026-06-04")).unwrap()).unwrap();
+        assert_eq!((r.periods, r.detections), (3, 3));
+        let occ = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(occ.lines().next().unwrap(), "scientific_name,common_name,site,latitude,longitude,2026-06-02,2026-06-03,2026-06-04");
+        assert_eq!(occ.lines().nth(1).unwrap(), "Turdus merula,Eurasian Blackbird,A,51.5,-0.1,1,1,1");
+        let eff = std::fs::read_to_string(dir.path().join("occ-effort.csv")).unwrap();
+        assert_eq!(eff.lines().nth(1).unwrap(), "A,51.5,-0.1,10.0,10.0,10.0");
+        // Only one side given: the other side is open.
+        assert_eq!(export(&p, &out, Period::Day, Range::parse(Some("2026-06-04"), Some("")).unwrap()).unwrap().periods, 2);
+        assert!(Range::parse(Some("2026-06-05"), Some("2026-06-01")).is_err());
+        assert!(export(&p, &out, Period::Day, Range::parse(Some("2027-01-01"), None).unwrap()).is_err());
+    }
+
+    #[test]
+    fn date_range_with_weeks() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = five_days(dir.path());
+        // Add Sunday 7 June (week of 1 June) and Monday 8 June (next week); the range keeps 2 to 7 June.
+        p.db.execute_batch("INSERT INTO files (id, deployment_id, path, start_local, duration_s) VALUES (7, 1, '/a/7.wav', '2026-06-07 12:00:00', 600), (8, 1, '/a/8.wav', '2026-06-08 12:00:00', 600);
+            INSERT INTO file_models (file_id, model, status, processed_at) VALUES (7, 'birdnet-2.4', 'done', ''), (8, 'birdnet-2.4', 'done', '');
+            INSERT INTO detections (file_id, model, start_s, end_s, species, confidence, in_range) VALUES (8, 'birdnet-2.4', 10, 13, 1, 0.9, 1);").unwrap();
+        let out = dir.path().join("occ.csv");
+        let all = export(&p, &out, Period::Week, Range::default()).unwrap();
+        assert_eq!(all.periods, 2);
+        let w = export(&p, &out, Period::Week, Range::parse(Some("2026-06-02"), Some("2026-06-07")).unwrap()).unwrap();
+        // One week left (1 June), with the detections of 2 to 5 June; Monday 1 June and Monday 8 June are out.
+        assert_eq!((w.periods, w.detections), (1, 4));
+        let occ = std::fs::read_to_string(&out).unwrap();
+        assert!(occ.starts_with("scientific_name,common_name,site,latitude,longitude,2026-06-01\n") && occ.contains("A,51.5,-0.1,1\n"));
+        // Effort: 2 to 5 June and 7 June, 10 minutes each.
+        let eff = std::fs::read_to_string(dir.path().join("occ-effort.csv")).unwrap();
+        assert_eq!(eff.lines().nth(1).unwrap(), "A,51.5,-0.1,50.0");
     }
 }

@@ -21,9 +21,13 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<[number, number] | null>(null);
   const [report, setReport] = useState<PublishReport | null>(null);
+  // Occupancy date range (local days, both included), prefilled with the first and last recording days.
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   useEffect(() => { const un = listen<[number, number]>("publish-progress", (e) => setSent(e.payload)); return () => { un.then((f) => f()); }; }, []);
   // The dataset this project went to last time; the upload key is never kept.
+  useEffect(() => { api.recordingDays().then((d) => { if (d) { setFrom(d[0]); setTo(d[1]); } }).catch(() => {}); }, []);
   useEffect(() => { api.publishedDataset().then((id) => { if (id) setDataset((d) => d || id); }).catch(() => {}); }, []);
 
   const set = (patch: Partial<DatasetInfo>) => { setInfo({ ...info, ...patch }); setSaved(false); };
@@ -33,7 +37,8 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
     if (!saved) await saveInfo();
     const base = info.title.replace(/[^\w-]+/g, "-").slice(0, 60) || "detections";
     let out: string | null = null;
-    if (format === "raven") { const d = await open({ title: t("Folder for Raven and Audacity tables"), directory: true }); out = typeof d === "string" ? d : null; }
+    if (format === "raven") { const d = await open({ title: t("Folder for Raven selection tables"), directory: true }); out = typeof d === "string" ? d : null; }
+    else if (format === "audacity") { const d = await open({ title: t("Folder for Audacity labels"), directory: true }); out = typeof d === "string" ? d : null; }
     else if (format === "camtrapdp") { const d = await open({ title: t("Empty folder for the Camtrap DP package"), directory: true }); out = typeof d === "string" ? d : null; }
     else {
       const occ = format.startsWith("occupancy");
@@ -43,7 +48,7 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
     }
     if (!out) return;
     setBusy(true); setMsg(null);
-    try { const n = await api.exportTo(format, out); setMsg(format.startsWith("occupancy") ? t("Occupancy table saved to {path}, built from {n} detections, with minutes recorded per site in {effort}.", { n: n.toLocaleString(), path: shortPath(out), effort: shortPath(out.replace(/\.csv$/i, "") + "-effort.csv") }) : format === "camtrapdp" ? t("{n} observations exported to {path}. Images with people were left out, and so were images without a time or a camera without a place.", { n: n.toLocaleString(), path: shortPath(out) }) : t("{n} detections exported to {path}.", { n: n.toLocaleString(), path: shortPath(out) })); } catch (e) { onError(String(e)); }
+    try { const n = format.startsWith("occupancy") ? await api.exportTo(format, out, from || null, to || null) : await api.exportTo(format, out); setMsg(format.startsWith("occupancy") ? t("Occupancy table saved to {path}, built from {n} detections, with minutes recorded per site in {effort}.", { n: n.toLocaleString(), path: shortPath(out), effort: shortPath(out.replace(/\.csv$/i, "") + "-effort.csv") }) : format === "raven" ? t("{n} detections exported to {path}, one selection table per site. Begin Path names each recording and File Offset (s) is the time inside it; Begin Time (s) runs on from the start of the first recording in the table, as if its recordings were played one after another.", { n: n.toLocaleString(), path: shortPath(out) }) : format === "camtrapdp" ? t("{n} observations exported to {path}. Images with people were left out, and so were images without a time or a camera without a place.", { n: n.toLocaleString(), path: shortPath(out) }) : t("{n} detections exported to {path}.", { n: n.toLocaleString(), path: shortPath(out) })); } catch (e) { onError(String(e)); }
     setBusy(false);
   }
 
@@ -76,10 +81,16 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
         <div className="exports">
           <button disabled={busy} onClick={() => exportAs("dwca")}><b>Darwin Core Archive</b><small>{t("For GBIF: upload to your IPT or send to your GBIF node")}</small></button>
           <button disabled={busy} onClick={() => exportAs("wdx")}><b>WDX</b><small>{t("Open detection format, one event per line")}</small></button>
-          <button disabled={busy} onClick={() => exportAs("raven")}><b>{t("Raven and Audacity")}</b><small>{t("Selection tables and labels next to each recording")}</small></button>
+          <button disabled={busy} onClick={() => exportAs("raven")}><b>Raven</b><small>{t("One selection table per site, opening all its recordings in Raven Pro")}</small></button>
+          <button disabled={busy} onClick={() => exportAs("audacity")}><b>Audacity</b><small>{t("One label file per recording")}</small></button>
           <button disabled={busy} onClick={() => exportAs("csv")}><b>CSV</b><small>{t("One row per detection or camera-trap box, for R, Python or a spreadsheet")}</small></button>
           <button disabled={busy} onClick={() => exportAs("occupancy-day")}><b>{t("Occupancy by day")}</b><small>{t("Species by site by day: 1 detected, 0 recorded but not detected, NA not recorded. For occupancy models in R (unmarked, spOccupancy), with a minutes-recorded table")}</small></button>
           <button disabled={busy} onClick={() => exportAs("occupancy-week")}><b>{t("Occupancy by week")}</b><small>{t("The same table with Monday-to-Sunday weeks, for long deployments")}</small></button>
+          <div className="occupancy-dates">
+            <label className="field">{t("Occupancy: first day")}<input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="field">{t("Last day")}<input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+            <small className="muted">{t("Leave out incomplete first and last days of a deployment.")}</small>
+          </div>
           <button disabled={busy} onClick={() => exportAs("kaleidoscope")}><b>Kaleidoscope id.csv</b><small>{t("For Kaleidoscope users: your yes answers go in MANUAL ID")}</small></button>
           {summary.images && <button disabled={busy} onClick={() => exportAs("camtrapdp")}><b>Camtrap DP</b><small>{t("Camera-trap images: deployments, media and observations, for GBIF, Agouti or camtraptor")}</small></button>}
         </div>
