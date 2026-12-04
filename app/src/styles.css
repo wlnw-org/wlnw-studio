@@ -104,6 +104,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .dot.cur { outline: 2px solid var(--accent); } .dot.yes { background: var(--accent-soft); color: var(--good); } .dot.no { color: var(--bad); text-decoration: line-through; } .dot.unsure { color: var(--unsure); }
 
 .exports { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.occupancy-dates { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: end; } .occupancy-dates .field { flex: 1 1 120px; margin: 0; } .occupancy-dates small { flex-basis: 100%; }
 .exports button { text-align: left; padding: 12px 14px; } .exports b { display: block; } .exports small { color: var(--muted); }
 
 .project { display: flex; flex-direction: column; color: var(--ink); white-space: normal; }

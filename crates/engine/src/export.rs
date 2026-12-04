@@ -1,5 +1,5 @@
-//! Exports: Darwin Core Archive for GBIF (IPT or direct), WDX for Wildlife Network and other tools, Raven selection tables,
-//! Audacity labels, and plain CSV. All use the accepted detections (in range, at or above each species' threshold,
+//! Exports: Darwin Core Archive for GBIF (IPT or direct), WDX for Wildlife Network and other tools, Raven selection tables
+//! (one per site), Audacity labels (one per recording), and plain CSV. All use the accepted detections (in range, at or above each species' threshold,
 //! not rejected), so what is exported is what was reviewed.
 use crate::store::{Detection, Project};
 use anyhow::Result;
@@ -90,23 +90,75 @@ pub fn csv(p: &Project, out: &Path) -> Result<usize> {
     Ok(rows.len() + boxes.len())
 }
 
-/// One Raven selection table and one Audacity label file per recording, next to each other in `dir`.
-pub fn raven_audacity(p: &Project, dir: &Path) -> Result<usize> {
+/// A site name as a safe file name: letters, digits, '-', '_' and '.' kept, anything else becomes '_'.
+pub fn safe_name(s: &str) -> String {
+    let n: String = s.trim().chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+    let n = n.trim_matches(['.', '_']).to_string();
+    if n.is_empty() { "site".into() } else { n }
+}
+
+/// Recording lengths in seconds by file id, for placing a file's selections in a multi-file Raven table.
+fn durations(p: &Project) -> Result<std::collections::HashMap<i64, f64>> {
+    let mut st = p.db.prepare("SELECT id, duration_s FROM files WHERE duration_s IS NOT NULL")?;
+    let m = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?)))?.collect::<Result<_, _>>()?;
+    Ok(m)
+}
+
+/// One Raven selection table per site (recorder), `<site>.Table.1.selections.txt` in `dir`. Raven opens it as a multi-file
+/// table: `Begin Path` names each recording and `File Offset (s)` is the time inside it, while `Begin Time (s)` and
+/// `End Time (s)` run on from one recording to the next, counted from the start of the first recording in the table, as if
+/// the recordings listed were played one after another in time order.
+pub fn raven(p: &Project, dir: &Path) -> Result<usize> {
+    std::fs::create_dir_all(dir)?;
+    let rows = p.accepted()?;
+    let lengths = durations(p)?;
+    // Per site, its recordings in time order (accepted() is sorted by time, then path).
+    let mut by_site: BTreeMap<i64, (String, Vec<&Detection>)> = BTreeMap::new();
+    for d in &rows { by_site.entry(d.deployment_id).or_insert_with(|| (d.site.clone(), Vec::new())).1.push(d); }
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (dep, (site, dets)) in &by_site {
+        let mut name = safe_name(site);
+        if !used.insert(name.to_lowercase()) { name = format!("{name}-{dep}"); used.insert(name.to_lowercase()); }
+        let mut r = std::io::BufWriter::new(std::fs::File::create(dir.join(format!("{name}.Table.1.selections.txt")))?);
+        writeln!(r, "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tLow Freq (Hz)\tHigh Freq (Hz)\tSpecies Code\tCommon Name\tConfidence\tBegin Path\tFile Offset (s)")?;
+        // Where each recording starts in the table: the summed lengths of the recordings before it.
+        let mut order: Vec<i64> = Vec::new();
+        for d in dets { if !order.contains(&d.file_id) { order.push(d.file_id); } }
+        let mut start: std::collections::HashMap<i64, f64> = std::collections::HashMap::new();
+        let mut at = 0.0;
+        for f in &order {
+            start.insert(*f, at);
+            let longest = dets.iter().filter(|d| d.file_id == *f).map(|d| d.end_s).fold(0.0, f64::max);
+            at += lengths.get(f).copied().unwrap_or(longest).max(longest);
+        }
+        let mut sorted: Vec<&&Detection> = dets.iter().collect();
+        sorted.sort_by(|a, b| start[&a.file_id].total_cmp(&start[&b.file_id]).then(a.start_s.total_cmp(&b.start_s)));
+        for (i, d) in sorted.iter().enumerate() {
+            let s0 = start[&d.file_id];
+            writeln!(r, "{}\tSpectrogram 1\t1\t{:.1}\t{:.1}\t0\t15000\t{}\t{}\t{:.4}\t{}\t{:.1}", i + 1, s0 + d.start_s, s0 + d.end_s,
+                tsv(&d.scientific), tsv(&d.common), d.confidence, tsv(&d.path), d.start_s)?;
+        }
+        r.flush()?;
+    }
+    // Raven tables have no place for credits: they go in a CITATION.txt next to them.
+    if !rows.is_empty() { write_citation(&dir.join("CITATION.txt"), &rows.iter().map(|d| d.model.as_str()).collect::<Vec<_>>())?; }
+    Ok(rows.len())
+}
+
+/// One Audacity label file per recording (Audacity labels belong to a single recording), `<recording>.labels.txt` in `dir`.
+pub fn audacity(p: &Project, dir: &Path) -> Result<usize> {
     std::fs::create_dir_all(dir)?;
     let rows = p.accepted()?;
     let mut by_file: BTreeMap<&str, Vec<&Detection>> = BTreeMap::new();
     for d in &rows { by_file.entry(&d.path).or_default().push(d); }
     for (path, dets) in &by_file {
         let stem = Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let mut r = std::fs::File::create(dir.join(format!("{stem}.Table.1.selections.txt")))?;
-        writeln!(r, "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tLow Freq (Hz)\tHigh Freq (Hz)\tSpecies Code\tCommon Name\tConfidence\tBegin Path\tFile Offset (s)")?;
         let mut a = std::fs::File::create(dir.join(format!("{stem}.labels.txt")))?;
-        for (i, d) in dets.iter().enumerate() {
-            writeln!(r, "{}\tSpectrogram 1\t1\t{:.1}\t{:.1}\t0\t15000\t{}\t{}\t{:.4}\t{}\t{:.1}", i + 1, d.start_s, d.end_s, tsv(&d.scientific), tsv(&d.common), d.confidence, tsv(path), d.start_s)?;
+        for d in dets {
             writeln!(a, "{:.1}\t{:.1}\t{} ({:.2})", d.start_s, d.end_s, if d.common.is_empty() { &d.scientific } else { &d.common }, d.confidence)?;
         }
     }
-    // Raven and Audacity tables have no place for credits: they go in a CITATION.txt next to them.
+    // Audacity labels have no place for credits: they go in a CITATION.txt next to them.
     if !rows.is_empty() { write_citation(&dir.join("CITATION.txt"), &rows.iter().map(|d| d.model.as_str()).collect::<Vec<_>>())?; }
     Ok(rows.len())
 }
@@ -299,9 +351,13 @@ mod tests {
         assert_eq!(csv(&p, &d.join("all.csv")).unwrap(), 1);
         let c = std::fs::read_to_string(d.join("all.csv")).unwrap();
         assert!(c.lines().next().unwrap().ends_with(",model_reference") && c.contains(",BatDetect2 UK,") && c.contains(doi));
-        raven_audacity(&p, &d.join("raven")).unwrap();
+        raven(&p, &d.join("raven")).unwrap();
         let cite = std::fs::read_to_string(d.join("raven/CITATION.txt")).unwrap();
         assert!(cite.contains(doi) && cite.contains("https://github.com/macaodha/batdetect2") && cite.contains("CC BY-NC 4.0"));
+        assert!(d.join("raven/Pond.Table.1.selections.txt").exists());
+        audacity(&p, &d.join("audacity")).unwrap();
+        assert!(std::fs::read_to_string(d.join("audacity/CITATION.txt")).unwrap().contains(doi));
+        assert!(std::fs::read_to_string(d.join("audacity/bat.labels.txt")).unwrap().starts_with("1.2\t1.2\tCommon Pipistrelle (0.95)"));
         kaleidoscope(&p, &d.join("id.csv")).unwrap();
         assert!(std::fs::read_to_string(d.join("id.csv.CITATION.txt")).unwrap().contains(doi));
         wdx(&p, &d.join("out.wdx")).unwrap();
@@ -314,6 +370,39 @@ mod tests {
         assert!(occ.lines().next().unwrap().contains("identificationReferences") && occ.contains(doi));
         assert!(meta.contains("dwc/terms/identificationReferences"));
         assert!(eml.contains("BatDetect2 (UK model) by Oisin Mac Aodha") && eml.contains(doi));
+    }
+    /// Two recordings from one site make one Raven table: each selection names its recording and its time inside it, and
+    /// Begin/End Time run on from the first recording (the second starts after the first one's 300 s).
+    #[test]
+    fn raven_one_table_per_site() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Project::open(&dir.path().join("t.wlnw")).unwrap();
+        p.db.execute_batch("INSERT INTO deployments (id, name, folder, serial, lat, lon) VALUES (1, 'North Pond / A', '/a', 'A', 51.5, -0.1);
+            INSERT INTO files (id, deployment_id, path, start_local, duration_s) VALUES
+              (1, 1, '/a/20260601_060000.wav', '2026-06-01 06:00:00', 300), (2, 1, '/a/20260601_060500.wav', '2026-06-01 06:05:00', 300);
+            INSERT INTO file_models (file_id, model, status, processed_at) VALUES (1, 'birdnet-2.4', 'done', ''), (2, 'birdnet-2.4', 'done', '');
+            INSERT INTO species (id, scientific, common) VALUES (1, 'Turdus merula', 'Eurasian Blackbird'), (2, 'Erithacus rubecula', 'European Robin');
+            INSERT INTO detections (file_id, model, start_s, end_s, species, confidence, in_range) VALUES
+              (2, 'birdnet-2.4', 12, 15, 1, 0.9, 1), (1, 'birdnet-2.4', 30, 33, 2, 0.8, 1), (1, 'birdnet-2.4', 3, 6, 1, 0.95, 1);").unwrap();
+        let out = dir.path().join("raven");
+        assert_eq!(raven(&p, &out).unwrap(), 3);
+        let names: Vec<String> = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(names.iter().filter(|n| n.ends_with(".selections.txt")).count(), 1);
+        let t = std::fs::read_to_string(out.join("North_Pond___A.Table.1.selections.txt")).unwrap();
+        let rows: Vec<Vec<&str>> = t.lines().skip(1).map(|l| l.split('\t').collect()).collect();
+        let pick = |r: &Vec<&str>| (r[0].to_string(), r[3].to_string(), r[4].to_string(), r[10].to_string(), r[11].to_string());
+        assert_eq!(rows.iter().map(pick).collect::<Vec<_>>(), vec![
+            ("1".into(), "3.0".into(), "6.0".into(), "/a/20260601_060000.wav".into(), "3.0".into()),
+            ("2".into(), "30.0".into(), "33.0".into(), "/a/20260601_060000.wav".into(), "30.0".into()),
+            ("3".into(), "312.0".into(), "315.0".into(), "/a/20260601_060500.wav".into(), "12.0".into()),
+        ]);
+        assert!(out.join("CITATION.txt").exists());
+    }
+    #[test]
+    fn safe_site_names() {
+        assert_eq!(safe_name("North Pond / A"), "North_Pond___A");
+        assert_eq!(safe_name("  ../x"), "x");
+        assert_eq!(safe_name("///"), "site");
     }
     #[test]
     fn basis_wording() {

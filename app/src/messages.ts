@@ -2,6 +2,14 @@
 // Keep {placeholders} as they are. Product and model names, file formats and species names stay untranslated.
 
 const fr: Record<string, string> = {
+  "{n} detections exported to {path}, one selection table per site. Begin Path names each recording and File Offset (s) is the time inside it; Begin Time (s) runs on from the start of the first recording in the table, as if its recordings were played one after another.": "{n} détections exportées dans {path}, une table de sélection par site. Begin Path indique chaque enregistrement et File Offset (s) le moment dans celui-ci ; Begin Time (s) court depuis le début du premier enregistrement de la table, comme si ses enregistrements étaient joués à la suite.",
+  "Folder for Raven selection tables": "Dossier pour les tables de sélection Raven",
+  "Folder for Audacity labels": "Dossier pour les étiquettes Audacity",
+  "One selection table per site, opening all its recordings in Raven Pro": "Une table de sélection par site, qui ouvre tous ses enregistrements dans Raven Pro",
+  "One label file per recording": "Un fichier d'étiquettes par enregistrement",
+  "Occupancy: first day": "Occupation : premier jour",
+  "Last day": "Dernier jour",
+  "Leave out incomplete first and last days of a deployment.": "Laissez de côté les premiers et derniers jours incomplets d'un déploiement.",
   "Clips are at most": "Les extraits durent au plus",
   "seconds, cut around the sharpest frame. A sighting keeps its full time in view in exports.": "secondes, coupés autour de l'image la plus nette. Dans les exports, une observation garde toute sa durée à l'écran.",
   "Videos are read with FFmpeg (ffmpeg.org), a separate free program under the GNU LGPL and GPL. Studio does not include it: it uses the copy on your computer, or downloads a pinned build (Martin Riedl's for macOS and Linux, Gyan Doshi's for Windows) and checks it before use.": "Les vidéos sont lues avec FFmpeg (ffmpeg.org), un programme libre distinct, sous licences GNU LGPL et GPL. Studio ne l'inclut pas : il utilise la copie de votre ordinateur, ou télécharge une version fixée (celle de Martin Riedl pour macOS et Linux, celle de Gyan Doshi pour Windows) et la vérifie avant de l'utiliser.",
@@ -289,7 +297,6 @@ const fr: Record<string, string> = {
   "CC0 (public domain)": "CC0 (domaine public)",
   "CC BY 4.0 (credit required)": "CC BY 4.0 (attribution requise)",
   "CC BY-NC 4.0 (non-commercial)": "CC BY-NC 4.0 (non commercial)",
-  "Folder for Raven and Audacity tables": "Dossier pour les tables Raven et Audacity",
   "Empty folder for the Camtrap DP package": "Dossier vide pour le paquet Camtrap DP",
   "{n} observations exported to {path}. Images with people were left out, and so were images without a time or a camera without a place.": "{n} observations exportées vers {path}. Les images avec des personnes ont été exclues, tout comme les images sans heure et les appareils sans lieu.",
   "{n} detections exported to {path}.": "{n} détections exportées vers {path}.",
@@ -304,8 +311,6 @@ const fr: Record<string, string> = {
   "Export files": "Exporter des fichiers",
   "For GBIF: upload to your IPT or send to your GBIF node": "Pour le GBIF : à déposer sur votre IPT ou à envoyer à votre nœud GBIF",
   "Open detection format, one event per line": "Format ouvert de détections, un événement par ligne",
-  "Raven and Audacity": "Raven et Audacity",
-  "Selection tables and labels next to each recording": "Tables de sélection et étiquettes à côté de chaque enregistrement",
   "One row per detection or camera-trap box, for R, Python or a spreadsheet": "Une ligne par détection ou par cadre de piège photo, pour R, Python ou un tableur",
   "For Kaleidoscope users: your yes answers go in MANUAL ID": "Pour les utilisateurs de Kaleidoscope : vos réponses oui vont dans MANUAL ID",
   "Camera-trap images: deployments, media and observations, for GBIF, Agouti or camtraptor": "Images de pièges photographiques : déploiements, médias et observations, pour le GBIF, Agouti ou camtraptor",
@@ -561,6 +566,14 @@ const fr: Record<string, string> = {
 };
 
 const pt: Record<string, string> = {
+  "{n} detections exported to {path}, one selection table per site. Begin Path names each recording and File Offset (s) is the time inside it; Begin Time (s) runs on from the start of the first recording in the table, as if its recordings were played one after another.": "{n} detecções exportadas para {path}, uma tabela de seleção por local. Begin Path indica cada gravação e File Offset (s) o tempo dentro dela; Begin Time (s) conta a partir do início da primeira gravação da tabela, como se as gravações fossem tocadas uma após a outra.",
+  "Folder for Raven selection tables": "Pasta para as tabelas de seleção do Raven",
+  "Folder for Audacity labels": "Pasta para os rótulos do Audacity",
+  "One selection table per site, opening all its recordings in Raven Pro": "Uma tabela de seleção por local, que abre todas as suas gravações no Raven Pro",
+  "One label file per recording": "Um arquivo de rótulos por gravação",
+  "Occupancy: first day": "Ocupação: primeiro dia",
+  "Last day": "Último dia",
+  "Leave out incomplete first and last days of a deployment.": "Deixe de fora o primeiro e o último dia incompletos de uma instalação.",
   "Clips are at most": "Os trechos têm no máximo",
   "seconds, cut around the sharpest frame. A sighting keeps its full time in view in exports.": "segundos, cortados em torno do quadro mais nítido. Nas exportações, o avistamento mantém todo o tempo em que o animal ficou à vista.",
   "Videos are read with FFmpeg (ffmpeg.org), a separate free program under the GNU LGPL and GPL. Studio does not include it: it uses the copy on your computer, or downloads a pinned build (Martin Riedl's for macOS and Linux, Gyan Doshi's for Windows) and checks it before use.": "Os vídeos são lidos com o FFmpeg (ffmpeg.org), um programa livre à parte, sob as licenças GNU LGPL e GPL. O Studio não o inclui: usa a cópia do seu computador ou baixa uma versão fixa (a de Martin Riedl para macOS e Linux, a de Gyan Doshi para Windows) e a verifica antes de usar.",
@@ -848,7 +861,6 @@ const pt: Record<string, string> = {
   "CC0 (public domain)": "CC0 (domínio público)",
   "CC BY 4.0 (credit required)": "CC BY 4.0 (atribuição obrigatória)",
   "CC BY-NC 4.0 (non-commercial)": "CC BY-NC 4.0 (não comercial)",
-  "Folder for Raven and Audacity tables": "Pasta para as tabelas do Raven e do Audacity",
   "Empty folder for the Camtrap DP package": "Pasta vazia para o pacote Camtrap DP",
   "{n} observations exported to {path}. Images with people were left out, and so were images without a time or a camera without a place.": "{n} observações exportadas para {path}. Imagens com pessoas ficaram de fora, assim como imagens sem horário e câmeras sem local.",
   "{n} detections exported to {path}.": "{n} detecções exportadas para {path}.",
@@ -863,8 +875,6 @@ const pt: Record<string, string> = {
   "Export files": "Exportar arquivos",
   "For GBIF: upload to your IPT or send to your GBIF node": "Para o GBIF: envie ao seu IPT ou ao seu nó do GBIF",
   "Open detection format, one event per line": "Formato aberto de detecções, um evento por linha",
-  "Raven and Audacity": "Raven e Audacity",
-  "Selection tables and labels next to each recording": "Tabelas de seleção e rótulos ao lado de cada gravação",
   "One row per detection or camera-trap box, for R, Python or a spreadsheet": "Uma linha por detecção ou caixa de armadilha fotográfica, para R, Python ou planilha",
   "For Kaleidoscope users: your yes answers go in MANUAL ID": "Para quem usa o Kaleidoscope: suas respostas sim vão em MANUAL ID",
   "Camera-trap images: deployments, media and observations, for GBIF, Agouti or camtraptor": "Imagens de armadilhas fotográficas: instalações, mídias e observações, para o GBIF, Agouti ou camtraptor",

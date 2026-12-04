@@ -374,7 +374,7 @@ async fn wnc_import(file: String, s: State<'_, App>) -> R<usize> {
 }
 
 #[tauri::command]
-async fn export_to(format: String, out: String, s: State<'_, App>) -> R<usize> {
+async fn export_to(format: String, out: String, from: Option<String>, to: Option<String>, s: State<'_, App>) -> R<usize> {
     let file = path(&s)?;
     tauri::async_runtime::spawn_blocking(move || {
         let p = Project::open(&file).map_err(err)?;
@@ -382,16 +382,28 @@ async fn export_to(format: String, out: String, s: State<'_, App>) -> R<usize> {
         let t = history::now(&p);
         let (r, name) = match format.as_str() {
             "csv" => (export::csv(&p, o), "CSV"), "wdx" => (export::wdx(&p, o), "WDX"), "dwca" => (export::dwca(&p, o), "a Darwin Core Archive"),
-            "raven" => (export::raven_audacity(&p, o), "Raven and Audacity tables"), "kaleidoscope" => (export::kaleidoscope(&p, o), "a Kaleidoscope id.csv"),
+            "raven" => (export::raven(&p, o), "Raven selection tables"), "audacity" => (export::audacity(&p, o), "Audacity labels"),
+            "kaleidoscope" => (export::kaleidoscope(&p, o), "a Kaleidoscope id.csv"),
             "camtrapdp" => (images::camtrapdp(&p, o).map(|r| r.observations), "a Camtrap DP package"),
             "occupancy-day" | "occupancy-week" => {
                 let per = if format == "occupancy-day" { occupancy::Period::Day } else { occupancy::Period::Week };
-                (occupancy::export(&p, o, per).map(|r| r.detections), "occupancy tables")
+                let range = occupancy::Range::parse(from.as_deref(), to.as_deref()).map_err(err)?;
+                (occupancy::export(&p, o, per, range).map(|r| r.detections), "occupancy tables")
             }
             _ => return Err("unknown format".into()),
         };
         history::log(&p, "export", &t, &r, |k| format!("Exported {} detections as {name} to {out}", history::n(*k as i64)), "Export failed");
         r.map_err(err)
+    }).await.map_err(err)?
+}
+
+/// The first and last day with analysed recordings ("YYYY-MM-DD"), to prefill the occupancy date range.
+#[tauri::command]
+async fn recording_days(s: State<'_, App>) -> R<Option<(String, String)>> {
+    let file = path(&s)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Project::open(&file).map_err(err)?;
+        Ok(occupancy::recording_days(&p).map_err(err)?.map(|(a, b)| (a.format("%Y-%m-%d").to_string(), b.format("%Y-%m-%d").to_string())))
     }).await.map_err(err)?
 }
 
@@ -711,7 +723,7 @@ pub fn run() {
             a
         })
         .invoke_handler(tauri::generate_handler![credits, open_project, summary, scan_folder, update_deployment, set_setting, published_dataset, start_run, stop_run,
-            species, review_progress, review_queue, clip, set_verdict, model_catalog, download_model, cancel_download, add_models_folder, name_sound, similar, label_window, train_wnc, wnc_export, wnc_import, export_to, publish_to,
+            species, review_progress, review_queue, clip, set_verdict, model_catalog, download_model, cancel_download, add_models_folder, name_sound, similar, label_window, train_wnc, wnc_export, wnc_import, export_to, recording_days, publish_to,
             list_files, export_file_list, retry_failed, history_list, import_results, live_import, live_refresh, live_stations, remove_preview, remove_from_project, answers_export, answers_load, agreement_report, agreement_table, agreement_settle, reviewer_name,
             online_enabled, set_online_enabled, share_status, set_share, share_now, share_delete, online_prefetch, online_flags, online_species, online_around,
             set_deployment_country, set_video_rate, set_clip_length, video_clip, ffmpeg_info, download_ffmpeg, image_species, image_queue, image_filters, set_image_verdict, image_thumb])
