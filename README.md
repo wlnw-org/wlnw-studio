@@ -122,7 +122,7 @@ Studio's code is Apache-2.0 ([LICENSE](LICENSE)), with one exception.
 | Studio's code (everything outside `crates/batdetect2`) | Apache-2.0 |
 | `crates/batdetect2`, Studio's translation of BatDetect2's processing | CC BY-NC 4.0, non-commercial use only ([its LICENSE](crates/batdetect2/LICENSE), [NOTICE](crates/batdetect2/NOTICE)) |
 | Perch 2.0 model | Apache-2.0 |
-| BirdNET 2.4 model | CC BY-NC-SA 4.0, non-commercial use only |
+| BirdNET 2.4 model, by the BirdNET team (K. Lisa Yang Center for Conservation Bioacoustics, Cornell Lab of Ornithology, and Chemnitz University of Technology) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), non-commercial use only |
 | BatDetect2 UK model | CC BY-NC 4.0, non-commercial use only. Not hosted by Wildlife Network |
 | SpeciesNet model | Apache-2.0 |
 | MegaDetector v6 MIT | MIT code, CC BY 4.0 weights |

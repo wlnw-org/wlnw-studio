@@ -43,7 +43,7 @@ pub const CATALOG: &[Pack] = &[
     Pack {
         id: "birdnet-2.4", name: "BirdNET 2.4",
         description: "The Cornell Lab and Chemnitz University's bird model: about 6,500 species, filtered by place and week. Fast.",
-        licence: "CC-BY-NC-SA-4.0", licence_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", dir: "",
+        licence: "CC BY-NC-SA 4.0", licence_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/", dir: "",
         // Studio's ONNX conversion of BirdNET 2.4, packaged with the BirdNET team's permission (Stefan Kahl, email of 11 Nov 2026,
         // docs/PERMISSIONS.md), hosted on the wlnw-studio "models-birdnet-2.4" pre-release (never "latest") with its licence and
         // notice (docs/model-packs/birdnet-2.4). The files and checksums are the ones every Studio with BirdNET already uses, so
