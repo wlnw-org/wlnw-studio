@@ -6,6 +6,10 @@ import { api, type DatasetInfo, type PublishReport, type Summary } from "../api"
 import { useT } from "../i18n";
 import { shortPath } from "../paths";
 
+/** Results made by BirdNET, or imported from BirdNET-Analyzer, BirdNET-Pi or BirdNET-Go. */
+const isBirdnet = (model: string) => model.startsWith("birdnet") || model === "import:birdnet-analyzer" || model === "import:birdnet-pi";
+const BIRDNET_LICENCE = "https://creativecommons.org/licenses/by-nc-sa/4.0/";
+
 const LICENSES: [string, string][] = [["CC0-1.0", "CC0 (public domain)"], ["CC-BY-4.0", "CC BY 4.0 (credit required)"], ["CC-BY-NC-4.0", "CC BY-NC 4.0 (non-commercial)"]];
 
 /** Describe the dataset once; export it for GBIF and other tools, or publish it straight to Wildlife Network. */
@@ -24,10 +28,13 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
   // Occupancy date range (local days, both included), prefilled with the first and last recording days.
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  // Whether accepted detections from BirdNET are in this project, for the note on its licence next to the dataset licence.
+  const [birdnet, setBirdnet] = useState(false);
 
   useEffect(() => { const un = listen<[number, number]>("publish-progress", (e) => setSent(e.payload)); return () => { un.then((f) => f()); }; }, []);
   // The dataset this project went to last time; the upload key is never kept.
   useEffect(() => { api.recordingDays().then((d) => { if (d) { setFrom(d[0]); setTo(d[1]); } }).catch(() => {}); }, []);
+  useEffect(() => { api.species().then((rows) => setBirdnet(rows.some((r) => r.kept > 0 && isBirdnet(r.model)))).catch(() => {}); }, []);
   useEffect(() => { api.publishedDataset().then((id) => { if (id) setDataset((d) => d || id); }).catch(() => {}); }, []);
 
   const set = (patch: Partial<DatasetInfo>) => { setInfo({ ...info, ...patch }); setSaved(false); };
@@ -73,6 +80,9 @@ export default function Publish({ summary, refresh, onError }: { summary: Summar
         <label className="field">{t("Licence")}
           <select value={info.license} onChange={(e) => set({ license: e.target.value })}>{LICENSES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select>
         </label>
+        {birdnet && <p className="muted small">{t("This project has BirdNET results. The BirdNET model is under")}{" "}
+          <button className="link inline" onClick={() => openUrl(BIRDNET_LICENCE)}>CC BY-NC-SA 4.0</button>{" "}
+          {t("(non-commercial, share alike). Whether that also covers the detections it makes is not settled. To stay on the safe side, choose CC BY-NC 4.0. Every export credits BirdNET and its paper.")}</p>}
         {!saved && <button onClick={saveInfo}>{t("Save details")}</button>}
       </div>
 
