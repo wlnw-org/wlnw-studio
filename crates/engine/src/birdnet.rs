@@ -118,7 +118,7 @@ impl BirdNet {
             cnn: Mutex::new(session(dir.join("birdnet_v24_cnn.onnx"), threads)?),
             meta: Mutex::new(session(dir.join("birdnet_v24_meta.onnx"), 1)?),
             info: ModelInfo {
-                id: "birdnet-2.4".into(), name: "BirdNET".into(), version: "2.4".into(), licence: "CC-BY-NC-SA-4.0".into(),
+                id: "birdnet-2.4".into(), name: "BirdNET".into(), version: "2.4".into(), licence: "CC BY-NC-SA 4.0".into(),
                 licence_url: "https://creativecommons.org/licenses/by-nc-sa/4.0/".into(),
                 citation: "Kahl et al. (2021), BirdNET: A deep learning solution for avian diversity monitoring, Ecological Informatics 61, doi:10.1016/j.ecoinf.2021.101236".into(),
                 sample_rate: 48_000, window: 144_000, min_len: 48_000, embeds: false, location_filter: true, speed_x: 350.0,

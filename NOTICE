@@ -10,7 +10,7 @@ are not stored in this repository; Studio downloads them, or you add them yourse
   (huggingface.co/justinchuby/Perch-onnx; copy at huggingface.co/Calotriton/perch-v2-onnx), checked by SHA-256.
   Cite: van Merrienboer et al. (2025), Perch 2.0: The Bittern Lesson for Bioacoustics, arXiv:2508.04665.
 - BirdNET V2.4, by the K. Lisa Yang Center for Conservation Bioacoustics (Cornell Lab of Ornithology) and Chemnitz
-  University of Technology (github.com/birdnet-team/BirdNET-Analyzer). CC BY-NC-SA 4.0: non-commercial use only. Studio
+  University of Technology (github.com/birdnet-team/BirdNET-Analyzer). CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/): non-commercial use only. Studio
   uses an ONNX conversion, packaged with the BirdNET team's permission for research and conservation (Stefan Kahl, email
   of 11 November 2026, see docs/PERMISSIONS.md); the licence of the model files is unchanged. Cite: Kahl et al. (2021),
   BirdNET: A deep learning solution for avian diversity monitoring, Ecological Informatics 61, 101236,

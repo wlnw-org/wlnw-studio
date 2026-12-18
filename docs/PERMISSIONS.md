@@ -18,8 +18,10 @@ Arun's request of 7 November asked whether we may distribute the converted ONNX 
 taken from the model, under the same licence and with attribution, either with the app or as a download. Stefan
 answered "Yes, feel free to do that", so offering Studio's ONNX conversion as a download is covered.
 
-Still open (asked on 11 November 2026): whether the model licence to show is CC BY-NC-SA 4.0 (their README) or
-CC BY-NC 4.0 (their Zenodo record). Studio shows CC BY-NC-SA 4.0 until then.
+Asked on 11 November 2026: whether the model licence to show is CC BY-NC-SA 4.0 (their README and the LICENSE file in
+BirdNET-Analyzer) or CC BY-NC 4.0 (their Zenodo record). Decided on 18 December 2026: Studio shows CC BY-NC-SA 4.0
+everywhere (app, model download, NOTICE, README, exports), the licence of the files we redistribute and the stricter
+of the two. Change it in one go if the BirdNET team says otherwise.
 
 ## BatDetect2 (Oisin Mac Aodha, University of Edinburgh)
 
