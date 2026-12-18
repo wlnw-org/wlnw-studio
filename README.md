@@ -2,6 +2,8 @@
 
 # Wildlife Network Studio
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/wlnw-org/wlnw-studio/badge)](https://scorecard.dev/viewer/?uri=github.com/wlnw-org/wlnw-studio)
+
 A free desktop app for wildlife researchers with more recordings than time. Point it at a drive of recordings; it finds
 the species on your own computer, helps you check them in minutes, and exports them for GBIF or publishes them to
 [Wildlife Network](https://wlnw.org).
@@ -120,6 +122,16 @@ these cases only:
   publish are sent ([wlnw.org privacy policy](https://wlnw.org/privacy)).
 
 Studio has no analytics, no crash reporting and no accounts.
+
+## Contributing and support
+
+- [How to contribute](https://github.com/wlnw-org/.github/blob/main/CONTRIBUTING.md), [Code of Conduct](https://github.com/wlnw-org/.github/blob/main/CODE_OF_CONDUCT.md) and [governance](https://github.com/wlnw-org/.github/blob/main/GOVERNANCE.md)
+- [Getting help](https://github.com/wlnw-org/.github/blob/main/SUPPORT.md) and [reporting a security problem](https://github.com/wlnw-org/.github/blob/main/SECURITY.md)
+- [MAINTAINERS.md](MAINTAINERS.md), [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [how releases are made](RELEASING.md)
+
+**How to cite.** Use [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button) for Studio, and cite each model you used: the references are in [NOTICE](NOTICE), the app's Credits window and every export.
+
+**Support the project.** Sponsor it on [Open Collective](https://opencollective.com/wildlife-network), where every expense is public, or through [GitHub Sponsors](https://github.com/sponsors/arunrajiah).
 
 ## Licence
 

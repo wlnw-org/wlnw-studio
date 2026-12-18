@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use Wildlife Network Studio, please cite it, and cite each model you used (BirdNET, Perch, BatDetect2, SpeciesNet, MegaDetector). The app's Credits window, every export and the NOTICE file give the reference for each model."
+type: software
+title: "Wildlife Network Studio"
+abstract: "Free desktop app that finds species in recordings and camera-trap photos on the user's own computer, helps check the results, and exports them for GBIF (Darwin Core, Camtrap DP) or publishes them to Wildlife Network."
+authors:
+  - family-names: Rajiah
+    given-names: Arun
+version: 0.1.26
+date-released: 2026-12-04
+license: Apache-2.0
+url: "https://wlnw.org/studio"
+repository-code: "https://github.com/wlnw-org/wlnw-studio"
+keywords:
+  - bioacoustics
+  - camera traps
+  - BirdNET
+  - Perch
+  - SpeciesNet
+  - GBIF
+  - Darwin Core
+references:
+  - type: article
+    title: "BirdNET: A deep learning solution for avian diversity monitoring"
+    authors:
+      - family-names: Kahl
+        given-names: Stefan
+      - family-names: Wood
+        given-names: Connor M.
+      - family-names: Eibl
+        given-names: Maximilian
+      - family-names: Klinck
+        given-names: Holger
+    journal: "Ecological Informatics"
+    volume: 61
+    start: 101236
+    year: 2021
+    doi: 10.1016/j.ecoinf.2021.101236
