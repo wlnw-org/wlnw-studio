@@ -32,7 +32,7 @@ sha2 = "0.11.1"
 symphonia = { version = "0.5", features = ["wav", "flac", "pcm", "mp3", "aac", "isomp4"] }
 thiserror = "2.0.21"
 ureq = { version = "2", features = ["json"] }
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 # BatDetect2 processing lives in its own crate because it is CC BY-NC 4.0, not Apache-2.0 (see crates/batdetect2).
 wlnw-batdetect2 = { path = "../batdetect2" }
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
