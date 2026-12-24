@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, fmtBytes, fmtHours, isLive, modelName, modelTag, type Deployment, type DownloadEvent, type FfmpegInfo, type LiveReport, type LiveStation, type Summary } from "../api";
+import { api, fmtBytes, fmtHours, isLive, modelName, modelTag, type Deployment, type DownloadEvent, type FfmpegInfo, type LiveHealth, type LiveReport, type LiveStation, type Summary } from "../api";
 import MapPicker from "../MapPicker";
 import { AroundRecorders, usePrefetch } from "../Online";
 import { t as tr, useT, type Vars } from "../i18n";
@@ -165,7 +165,14 @@ function Live({ refresh, onError, setReport, running }: { refresh: () => void; o
   const [from, setFrom] = useState(() => ymd(new Date(Date.now() - 6 * 86400000)));
   const [to, setTo] = useState(() => ymd(new Date()));
   const [busy, setBusy] = useState<string | null>(null);
-  const load = () => api.liveStations().then(setStations).catch(() => {});
+  const [health, setHealth] = useState<Record<string, LiveHealth | "error">>({});
+  const load = () => api.liveStations().then((all) => {
+    setStations(all);
+    // Each Base's own health report, read over the local network; nothing is sent to the Base.
+    for (const s of all.filter((x) => x.kind === "base")) {
+      api.liveHealth(s.key).then((h) => setHealth((m) => ({ ...m, [s.key]: h }))).catch(() => setHealth((m) => ({ ...m, [s.key]: "error" })));
+    }
+  }).catch(() => {});
   useEffect(() => { load(); }, []);
   const recent = [...new Set([...stations.map((s) => s.address.replace(/^http:\/\//, "")), ...recentAddresses()])];
   function said(r: LiveReport) {
@@ -200,7 +207,8 @@ function Live({ refresh, onError, setReport, running }: { refresh: () => void; o
       {stations.length > 0 && <table className="grid">
         <thead><tr><th>{t("Station")}</th><th>{t("Address")}</th><th>{t("Newest day imported")}</th><th /></tr></thead>
         <tbody>{stations.map((s) => <tr key={s.key}>
-          <td>{s.name}<small className="muted block">{s.kind === "base" ? "Wildlife Network Base" : "BirdNET-Go"}</small></td>
+          <td>{s.name}<small className="muted block">{s.kind === "base" ? "Wildlife Network Base" : "BirdNET-Go"}</small>
+            {s.kind === "base" && <BaseHealth h={health[s.key]} />}</td>
           <td className="small">{s.address.replace(/^http:\/\//, "")}{s.kind === "base"
             ? <small className="muted block">{t("Not published again: the Base already shares its detections with Wildlife Network.")}</small>
             : <small className="muted block">{t("If this BirdNET-Go also sends to Wildlife Network (wdx-agent) or BirdWeather, publishing these would count them twice.")}</small>}</td>
@@ -211,6 +219,22 @@ function Live({ refresh, onError, setReport, running }: { refresh: () => void; o
       </table>}
     </div>
   );
+}
+
+/** One line from a Base's own health report: online, temperature, storage, uploads. Read-only. */
+function BaseHealth({ h }: { h: LiveHealth | "error" | undefined }) {
+  const t = useT();
+  if (h === undefined) return <small className="muted block">{t("Checking the Base...")}</small>;
+  if (h === "error" || !h.reachable) return <small className="muted block">{t("Not reachable from this computer. Its health shows when this computer is on the same network as the Base.")}</small>;
+  const gb = (mb: number) => (mb / 1000).toFixed(1);
+  const parts = [t("Online")];
+  if (h.temperature_c != null) parts.push(`${h.temperature_c.toFixed(1)} °C`);
+  if (h.uptime_s != null) parts.push(t("running for {time}", { time: fmtHours(h.uptime_s / 3600) }));
+  if (h.free_mb != null && h.total_mb != null) parts.push(t("{free} of {total} GB free", { free: gb(h.free_mb), total: gb(h.total_mb) }));
+  if (h.battery_percent != null) parts.push(t("battery {p}%", { p: Math.round(h.battery_percent) }));
+  if (h.pending != null) parts.push(t("{n} waiting to upload", { n: h.pending }));
+  if (h.last_upload) parts.push(t("last upload {time}", { time: new Date(h.last_upload).toLocaleString() }));
+  return <small className="block">{parts.join(" · ")}{h.error && <span className="muted"> ({h.error})</span>}</small>;
 }
 
 /** Videos: how many, and FFmpeg, which Studio needs to read them (downloaded once, checked against its checksum). */

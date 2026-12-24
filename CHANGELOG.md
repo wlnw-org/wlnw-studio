@@ -7,6 +7,7 @@ Release notes for every version are in [docs/releases](docs/releases). The same 
 - BirdNET 2.4 is shown as CC BY-NC-SA 4.0 everywhere, with the BirdNET team credit and a link to the licence.
 - Publish: a note on the BirdNET licence when the project has BirdNET results.
 - Security update of the `cookie` package.
+- Live stations: each Wildlife Network Base shows a health line (online, temperature, storage, uploads waiting, last upload), read over the local network. Nothing is sent to the Base.
 
 ## Released
 
