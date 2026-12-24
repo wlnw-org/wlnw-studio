@@ -495,6 +495,16 @@ async fn live_refresh(key: String, s: State<'_, App>) -> R<live::LiveReport> {
     }).await.map_err(err)?
 }
 
+/// Health of a Base in the project, read over the local network.
+#[tauri::command]
+async fn live_health(key: String, s: State<'_, App>) -> R<live::Health> {
+    let file = crate::path(&s)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Project::open(&file).map_err(err)?;
+        live::health(&p, &key).map_err(err)
+    }).await.map_err(err)?
+}
+
 #[tauri::command(async)]
 fn live_stations(s: State<App>) -> R<Vec<live::Station>> { live::stations(&open(&s)?).map_err(err) }
 
@@ -724,7 +734,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![credits, open_project, summary, scan_folder, update_deployment, set_setting, published_dataset, start_run, stop_run,
             species, review_progress, review_queue, clip, set_verdict, model_catalog, download_model, cancel_download, add_models_folder, name_sound, similar, label_window, train_wnc, wnc_export, wnc_import, export_to, recording_days, publish_to,
-            list_files, export_file_list, retry_failed, history_list, import_results, live_import, live_refresh, live_stations, remove_preview, remove_from_project, answers_export, answers_load, agreement_report, agreement_table, agreement_settle, reviewer_name,
+            list_files, export_file_list, retry_failed, history_list, import_results, live_import, live_refresh, live_stations, live_health, remove_preview, remove_from_project, answers_export, answers_load, agreement_report, agreement_table, agreement_settle, reviewer_name,
             online_enabled, set_online_enabled, share_status, set_share, share_now, share_delete, online_prefetch, online_flags, online_species, online_around,
             set_deployment_country, set_video_rate, set_clip_length, video_clip, ffmpeg_info, download_ffmpeg, image_species, image_queue, image_filters, set_image_verdict, image_thumb])
         .run(tauri::generate_context!())

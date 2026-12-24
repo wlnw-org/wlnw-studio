@@ -565,6 +565,14 @@ const fr: Record<string, string> = {
   "Take this recording out of the project. The file stays on your disk.": "Retirer cet enregistrement du projet. Le fichier reste sur votre disque.",
   "Pause processing first.": "Mettez d'abord le traitement en pause.",
   "Nothing chosen to remove.": "Rien n'a été choisi à retirer.",
+  "Checking the Base...": "Vérification de la Base...",
+  "Not reachable from this computer. Its health shows when this computer is on the same network as the Base.": "Injoignable depuis cet ordinateur. Son état s'affiche quand cet ordinateur est sur le même réseau que la Base.",
+  "Online": "En ligne",
+  "running for {time}": "en marche depuis {time}",
+  "{free} of {total} GB free": "{free} Go libres sur {total}",
+  "battery {p}%": "batterie {p} %",
+  "{n} waiting to upload": "{n} en attente d'envoi",
+  "last upload {time}": "dernier envoi {time}",
 };
 
 const pt: Record<string, string> = {
@@ -1131,6 +1139,14 @@ const pt: Record<string, string> = {
   "Take this recording out of the project. The file stays on your disk.": "Tirar esta gravação do projeto. O arquivo continua no seu disco.",
   "Pause processing first.": "Pause o processamento primeiro.",
   "Nothing chosen to remove.": "Nada foi escolhido para remover.",
+  "Checking the Base...": "Verificando a Base...",
+  "Not reachable from this computer. Its health shows when this computer is on the same network as the Base.": "Inacessível deste computador. O estado aparece quando este computador está na mesma rede que a Base.",
+  "Online": "Online",
+  "running for {time}": "ligada há {time}",
+  "{free} of {total} GB free": "{free} de {total} GB livres",
+  "battery {p}%": "bateria {p}%",
+  "{n} waiting to upload": "{n} aguardando envio",
+  "last upload {time}": "último envio {time}",
 };
 
 export const MESSAGES: Record<string, Record<string, string>> = { fr, pt };

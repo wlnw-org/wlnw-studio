@@ -408,6 +408,54 @@ pub fn ensure_clip(p: &Project, path: &str) -> Result<Option<f64>> {
     Ok(Some(secs))
 }
 
+/// What a Base says about itself in GET /api/status on port 80: read-only, no setup code. Every field is optional,
+/// because older Bases and Bases without a microphone or database yet leave some out.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Health {
+    /// False when the Base did not answer (it is on another network, or off). The rest is then empty.
+    pub reachable: bool,
+    pub temperature_c: Option<f64>,
+    pub uptime_s: Option<i64>,
+    pub free_mb: Option<i64>,
+    pub total_mb: Option<i64>,
+    /// Detections waiting to be sent to Wildlife Network (at least this many).
+    pub pending: Option<i64>,
+    /// When the Base last sent detections (ISO 8601, UTC).
+    pub last_upload: Option<String>,
+    pub battery_percent: Option<f64>,
+    pub error: Option<String>,
+}
+
+/// A Base's GET /api/status, kept to the fields shown in Studio.
+pub fn parse_health(json: &str) -> Health {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let int = |x: &serde_json::Value| x.as_i64().or_else(|| x.as_f64().map(|f| f as i64));
+    Health {
+        reachable: true,
+        temperature_c: v["temperatureC"].as_f64(),
+        uptime_s: int(&v["uptimeSeconds"]),
+        free_mb: int(&v["storage"]["freeMb"]),
+        total_mb: int(&v["storage"]["totalMb"]),
+        pending: int(&v["queue"]["pending"]),
+        last_upload: v["lastUpload"].as_str().map(str::to_string),
+        battery_percent: v["battery"]["percent"].as_f64(),
+        error: v["error"].as_str().map(str::to_string),
+    }
+}
+
+/// Health of a Base in the project, read over the local network (one GET, nothing sent to the Base). BirdNET-Go
+/// stations have no such report and are refused.
+pub fn health(p: &Project, key: &str) -> Result<Health> {
+    let Some(st) = stations(p)?.into_iter().find(|s| s.key == key) else { bail!("This station is not in the project.") };
+    if st.kind != "base" { bail!("Only a Wildlife Network Base reports its health.") }
+    let (_, port) = host_port(&st.address);
+    let info_url = if port == Some(8080) { with_port(&st.address, 80) } else { st.address.clone() };
+    Ok(match get(&agent(5), &format!("{info_url}/api/status")) {
+        Got::Ok(r) => parse_health(&text(r)),
+        Got::Status(_) | Got::Unreachable => Health::default(),
+    })
+}
+
 /// One line for History.
 pub fn summary(x: &LiveReport) -> String {
     use crate::history::n;
@@ -427,6 +475,21 @@ mod tests {
       {"id":104,"date":"2026-11-18","time":"06:15:00","scientificName":"Parus major","commonName":"Great Tit","confidence":0.8,"clipName":""},
       {"id":105,"date":"bad","time":"x","scientificName":"Parus major","commonName":"Great Tit","confidence":0.8}
     ],"total":5,"limit":1000,"offset":0,"current_page":1,"total_pages":1}"#;
+
+    #[test]
+    fn reads_a_base_health_report() {
+        let h = parse_health(r#"{"wdx":"0.2","kind":"device-status","storage":{"freeMb":53600,"totalMb":62300},"temperatureC":57.5,
+            "uptimeSeconds":72180,"queue":{"pending":0},"lastUpload":"2026-12-24T09:12:00Z","network":{"uplinks":["wifi"]}}"#);
+        assert!(h.reachable);
+        assert_eq!((h.free_mb, h.total_mb, h.pending), (Some(53600), Some(62300), Some(0)));
+        assert_eq!(h.temperature_c, Some(57.5));
+        assert_eq!(h.uptime_s, Some(72180));
+        assert_eq!(h.last_upload.as_deref(), Some("2026-12-24T09:12:00Z"));
+        assert_eq!(h.battery_percent, None);
+        let e = parse_health(r#"{"error":"no coordinates"}"#);
+        assert_eq!((e.reachable, e.error.as_deref(), e.free_mb), (true, Some("no coordinates"), None));
+        assert!(parse_health("not json").reachable);
+    }
 
     #[test]
     fn normalises_addresses() {

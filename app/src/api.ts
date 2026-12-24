@@ -27,6 +27,8 @@ export interface PublishReport { sent: number; added: number; duplicates: number
 export interface ImportReport { rows: number; matched: number; added: number; unmatched: number; unmatched_examples: string[]; no_species: number; unknown_names: string[]; tables: number; model: string }
 export interface LiveReport { station: string; kind: string; key: string; from: string; to: string; rows: number; added: number; already: number; no_clip: number; no_species: number; model: string }
 export interface LiveStation { key: string; kind: "base" | "birdnet-go"; name: string; address: string; api: string; lat: number | null; lon: number | null; last: string | null; imported_at: string | null; folder: string | null; moved: string | null }
+/** A Base's own health report, read over the local network. reachable false: not on this network (or off). */
+export interface LiveHealth { reachable: boolean; temperature_c: number | null; uptime_s: number | null; free_mb: number | null; total_mb: number | null; pending: number | null; last_upload: string | null; battery_percent: number | null; error: string | null }
 export interface LoadReport { reviewer: string; answers: number; matched: number; unmatched: number }
 export interface SpeciesAgreement { scientific: string; common: string; both: number; yes_no: number; yy: number; yn: number; ny: number; nn: number; percent: number | null; kappa: number | null; percent_low: number | null; percent_high: number | null; kappa_low: number | null; kappa_high: number | null }
 export interface Disagreement extends Detection { other: string }
@@ -102,6 +104,7 @@ export const api = {
   liveImport: (address: string, from: string, to: string) => invoke<LiveReport>("live_import", { address, from, to }),
   liveRefresh: (key: string) => invoke<LiveReport>("live_refresh", { key }),
   liveStations: () => invoke<LiveStation[]>("live_stations"),
+  liveHealth: (key: string) => invoke<LiveHealth>("live_health", { key }),
   removePreview: (target: RemoveTarget) => invoke<RemoveCounts>("remove_preview", { target }),
   removeFromProject: (target: RemoveTarget) => invoke<RemoveCounts>("remove_from_project", { target }),
   answersExport: (out: string, reviewer: string | null) => invoke<number>("answers_export", { out, reviewer }),
