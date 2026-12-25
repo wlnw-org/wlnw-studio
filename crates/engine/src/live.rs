@@ -142,6 +142,8 @@ pub fn parse_page(json: &str) -> Result<(Vec<Row>, usize)> {
     let mut rows = Vec::with_capacity(data.len());
     for d in data {
         let id = match d.get("id") { Some(serde_json::Value::Number(n)) => n.to_string(), Some(serde_json::Value::String(s)) if !s.is_empty() => s.clone(), _ => continue };
+        // The id becomes a file name: a station (or someone pretending to be one) must not be able to climb out of the clips folder.
+        if !safe_id(&id) { continue; }
         let s = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
         let (local, tz) = match DateTime::parse_from_rfc3339(&s("timestamp")) {
             Ok(t) => (t.naive_local(), Some(t.offset().local_minus_utc() / 60)),
@@ -152,6 +154,7 @@ pub fn parse_page(json: &str) -> Result<(Vec<Row>, usize)> {
         };
         let clip = s("clipName");
         let clip_ext = (!clip.is_empty()).then(|| Path::new(&clip).extension().and_then(|e| e.to_str()).unwrap_or("wav").to_ascii_lowercase());
+        if clip_ext.as_deref().is_some_and(|e| !safe_ext(e)) { continue; }
         rows.push(Row { id, scientific: s("scientificName"), common: s("commonName"), confidence: d.get("confidence").and_then(|c| c.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0),
             local, tz_offset_min: tz, clip_ext });
     }
@@ -166,7 +169,20 @@ pub fn is_species(scientific: &str, common: &str) -> bool {
     matches!((w.next(), w.next()), (Some(g), Some(e)) if g.chars().next().is_some_and(char::is_uppercase) && e.chars().all(|c| c.is_lowercase() || c == '-'))
 }
 
+/// A remote detection id that is safe as a file name: letters, digits, '-' and '_', at most 64.
+fn safe_id(id: &str) -> bool { (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') }
+/// A clip extension that is safe in a file name: 1 to 5 lowercase letters or digits.
+fn safe_ext(e: &str) -> bool { (1..=5).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) }
+
+/// True when `path` is inside `root` without any ".." or other step that could leave it.
+pub fn inside(root: &Path, path: &Path) -> bool {
+    use std::path::Component;
+    path.starts_with(root) && path.strip_prefix(root).is_ok_and(|rest| rest.components().all(|c| matches!(c, Component::Normal(_))))
+}
+
 /// Folder where a station's clips are kept: "<project stem> clips/<station key>" next to the project file.
+pub fn live_clips_root(project: &Path) -> PathBuf { clip_dir(project, "x").parent().map(Path::to_path_buf).unwrap_or_default() }
+
 pub fn clip_dir(project: &Path, key: &str) -> PathBuf {
     let stem = project.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "project".into());
     let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '-' }).collect();
@@ -377,6 +393,9 @@ pub fn ensure_clip(p: &Project, path: &str) -> Result<Option<f64>> {
         "SELECT l.file_id, l.url, f.duration_s FROM live_clips l JOIN files f ON f.id = l.file_id WHERE f.path = ?1", [path],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()? else { return Ok(None) };
     let local = Path::new(path);
+    // Only ever write or delete inside this project's clips folder (rows stored by older versions included).
+    let root = live_clips_root(&p.path);
+    if !inside(&root, local) { bail!("This clip's file name is not valid, so Studio will not fetch it."); }
     let ext = local.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if UNSUPPORTED.contains(&ext.as_str()) {
         bail!("This station saves clips as Opus ({ext}), which Studio cannot play yet. In BirdNET-Go's audio export settings choose WAV, FLAC or AAC; clips saved after that can be reviewed here.");
@@ -648,6 +667,41 @@ mod tests {
         store(&p, &mut st, &r[..1], &mut LiveReport::default()).unwrap();
         let path: String = p.db.query_row("SELECT path FROM files", [], |x| x.get(0)).unwrap();
         assert!(ensure_clip(&p, &path).unwrap_err().to_string().contains("cannot play"));
+    }
+
+    #[test]
+    fn hostile_ids_and_extensions_are_skipped() {
+        let json = r#"{"data":[
+          {"id":"../../../Documents/thesis","timestamp":"2026-11-18T06:12:03+01:00","scientificName":"Erithacus rubecula","commonName":"European Robin","confidence":0.9,"clipName":"a.docx"},
+          {"id":"..\\evil","timestamp":"2026-11-18T06:12:03+01:00","scientificName":"Erithacus rubecula","commonName":"European Robin","confidence":0.9,"clipName":"a.wav"},
+          {"id":"ok-1","timestamp":"2026-11-18T06:12:03+01:00","scientificName":"Erithacus rubecula","commonName":"European Robin","confidence":0.9,"clipName":"a.w$v"},
+          {"id":"good_2","timestamp":"2026-11-18T06:12:03+01:00","scientificName":"Erithacus rubecula","commonName":"European Robin","confidence":0.9,"clipName":"a.flac"}
+        ]}"#;
+        let r = parse_page(json).unwrap().0;
+        assert_eq!(r.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["good_2"]);
+    }
+
+    #[test]
+    fn inside_refuses_parent_steps() {
+        let root = Path::new("/p/P clips");
+        assert!(inside(root, Path::new("/p/P clips/base-x/1.wav")));
+        assert!(!inside(root, Path::new("/p/P clips/../../Documents/thesis.docx")));
+        assert!(!inside(root, Path::new("/p/other/1.wav")));
+    }
+
+    #[test]
+    fn ensure_clip_refuses_paths_outside_the_clips_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Project::open(&dir.path().join("P.wlnw")).unwrap();
+        let victim = dir.path().join("keep.docx");
+        std::fs::write(&victim, b"not audio").unwrap();
+        // A row stored by an older version, pointing outside the clips folder.
+        let bad = dir.path().join("P clips").join("..").join("keep.docx").to_string_lossy().to_string();
+        p.db.execute("INSERT INTO deployments (name, folder, serial, model) VALUES ('s', 'f', '', 'm')", []).unwrap();
+        p.db.execute("INSERT INTO files (deployment_id, path, start_local, time_source) VALUES (1, ?1, '2026-11-18 06:00:00', 'live station')", [&bad]).unwrap();
+        p.db.execute("INSERT INTO live_clips (file_id, station, remote_id, url) VALUES (1, 'base:x', '1', 'http://127.0.0.1:9/x')", []).unwrap();
+        assert!(ensure_clip(&p, &bad).is_err());
+        assert!(victim.exists());
     }
 
     #[test]

@@ -73,7 +73,7 @@ pub fn preview(p: &Project, t: &Target) -> Result<Counts> {
 }
 
 /// The folder Studio keeps live station clips in ("<project> clips"): only files inside it are ever deleted.
-fn clips_root(project: &Path) -> PathBuf { live::clip_dir(project, "x").parent().map(Path::to_path_buf).unwrap_or_default() }
+fn clips_root(project: &Path) -> PathBuf { live::live_clips_root(project) }
 
 /// Removes `t` from the project (see the module notes) and returns what went. Thresholds fitted from removed answers
 /// are fitted again from the answers left.
@@ -114,16 +114,16 @@ pub fn remove(p: &Project, t: &Target) -> Result<Counts> {
     tx.commit()?;
     for (species, model) in refit { review::fit_threshold(p, species, &model, review::TARGET)?; }
     let media_dir = std::path::absolute(crate::sightings::media_dir(&p.path))?;
-    for (still, clip) in media { for f in std::iter::once(still).chain(clip) { if Path::new(&f).starts_with(&media_dir) { std::fs::remove_file(f).ok(); } } }
+    for (still, clip) in media { for f in std::iter::once(still).chain(clip) { if live::inside(&media_dir, Path::new(&f)) { std::fs::remove_file(f).ok(); } } }
     // Clips Studio downloaded (never the user's recordings): only inside "<project> clips".
     let root = clips_root(&p.path);
     for c in clips {
         let f = Path::new(&c);
-        if f.starts_with(&root) { let _ = std::fs::remove_file(f); }
+        if live::inside(&root, f) { let _ = std::fs::remove_file(f); }
     }
     for k in &t.stations {
         let d = live::clip_dir(&p.path, k);
-        if d.starts_with(&root) && d != root { let _ = std::fs::remove_dir_all(&d); }
+        if live::inside(&root, &d) && d != root { let _ = std::fs::remove_dir_all(&d); }
     }
     let _ = std::fs::remove_dir(&root); // only when empty
     Ok(counts)

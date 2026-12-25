@@ -65,7 +65,7 @@ fn agent() -> ureq::Agent {
 
 /// GET a wlnw.org API URL as JSON (the real network; tests pass their own function instead).
 pub fn http_json(url: &str) -> Result<Value> {
-    if !url.starts_with(SITE) { bail!("only wlnw.org is asked"); }
+    if !url.strip_prefix(SITE).is_some_and(|rest| rest.starts_with('/')) { bail!("only wlnw.org is asked"); }
     if Utc::now().timestamp() < OFFLINE_UNTIL.load(Ordering::Relaxed) { bail!("offline"); }
     match agent().get(url).call() {
         Ok(r) => Ok(r.into_json()?),
@@ -364,6 +364,12 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::cell::Cell;
+
+    #[test]
+    fn only_wlnw_org_is_asked() {
+        assert!(http_json("https://wlnw.org.evil.example/api").unwrap_err().to_string().contains("only wlnw.org"));
+        assert!(http_json("https://wlnw.orgx/api").unwrap_err().to_string().contains("only wlnw.org"));
+    }
 
     fn project() -> (tempfile::TempDir, Project) {
         let dir = tempfile::tempdir().unwrap();

@@ -587,7 +587,10 @@ fn read_app_settings(app: &tauri::AppHandle) -> serde_json::Value {
 fn write_app_settings(app: &tauri::AppHandle, v: &serde_json::Value) -> R<()> {
     let p = app_settings_path(app).ok_or("no settings folder")?;
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(err)?; }
-    std::fs::write(&p, v.to_string()).map_err(err)
+    std::fs::write(&p, v.to_string()).map_err(err)?;
+    // Holds the sharing key: readable by this user only.
+    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).map_err(err)?; }
+    Ok(())
 }
 /// The key, when sharing is on.
 fn share_key(app: &tauri::AppHandle) -> Option<String> {
