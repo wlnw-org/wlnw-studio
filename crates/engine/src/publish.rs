@@ -16,8 +16,22 @@ pub struct PublishReport {
     pub no_place_or_time: usize,
     /// Accepted detections not sent because they came live from a Wildlife Network Base, which already uploads them.
     pub from_base: usize,
+    /// Records of protected species, sent rounded to whole degrees with no site or file name.
+    pub protected: usize,
     /// Why the dataset details (title, people, licence) could not be updated on the site, if they could not.
     pub details_error: Option<String>,
+}
+
+/// One record row. Protected species are rounded to the whole-degree square, their site name replaced and the file name
+/// left out, here in Studio, so the exact place never leaves this computer.
+fn row(site: &str, lat: f64, lon: f64, ts: chrono::NaiveDateTime, name: &str, confidence: f64, count: i64, file: Option<String>) -> serde_json::Value {
+    let ts = ts.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    if crate::sensitive::is_sensitive(name) {
+        let (lat, lon) = (crate::sensitive::round_degree(lat), crate::sensitive::round_degree(lon));
+        return serde_json::json!({ "site": crate::sensitive::site_label(site), "lat": lat, "lon": lon, "ts": ts,
+            "name": name, "confidence": confidence, "count": count, "file": null });
+    }
+    serde_json::json!({ "site": site, "lat": lat, "lon": lon, "ts": ts, "name": name, "confidence": confidence, "count": count, "file": file })
 }
 
 fn post(dataset: &str, key: &str, body: serde_json::Value) -> Result<serde_json::Value> {
@@ -63,9 +77,8 @@ pub fn publish(p: &Project, dataset: &str, key: &str, submit: bool, mut on_progr
     let total_audio = accepted.len();
     let rows: Vec<serde_json::Value> = accepted.into_iter().filter_map(|d| {
         let (t, lat, lon) = (d.utc?, d.lat?, d.lon?);
-        Some(serde_json::json!({ "site": d.site, "lat": lat, "lon": lon, "ts": t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
-            "name": d.scientific, "confidence": d.confidence, "count": 1,
-            "file": std::path::Path::new(&d.path).file_name().map(|n| n.to_string_lossy().to_string()) }))
+        Some(row(&d.site, lat, lon, t, &d.scientific, d.confidence, 1,
+            std::path::Path::new(&d.path).file_name().map(|n| n.to_string_lossy().to_string())))
     }).collect();
     // Camera-trap sightings: one row per image and taxon with the number of boxes; never images with people, never vehicles.
     let images = crate::images::accepted(p)?;
@@ -76,16 +89,15 @@ pub fn publish(p: &Project, dataset: &str, key: &str, submit: bool, mut on_progr
     let before = rows.len();
     rows.extend(per_image.into_iter().filter_map(|(o, count)| {
         let (t, lat, lon) = (o.utc?, o.lat?, o.lon?);
-        Some(serde_json::json!({ "site": o.site, "lat": lat, "lon": lon, "ts": t.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
-            "name": o.scientific, "confidence": o.score, "count": count,
-            "file": o.file_name() }))
+        Some(row(&o.site, lat, lon, t, &o.scientific, o.score, count as i64, Some(o.file_name())))
     }));
     // The site holds up to MAX_RECORDS per dataset: stop before sending anything rather than failing halfway.
     if rows.len() > MAX_RECORDS {
         bail!("This project has {} records to send, more than the {} a Wildlife Network dataset can hold. Make a second dataset and publish part of the project to each (for example by recorder), or export a Darwin Core Archive instead.", rows.len(), MAX_RECORDS);
     }
     let skipped = skipped_audio + (total_images - (rows.len() - before));
-    let mut rep = PublishReport { sent: rows.len(), no_place_or_time: skipped, from_base, ..Default::default() };
+    let protected = rows.iter().filter(|r| r["name"].as_str().is_some_and(crate::sensitive::is_sensitive)).count();
+    let mut rep = PublishReport { sent: rows.len(), no_place_or_time: skipped, from_base, protected, ..Default::default() };
     // Details first, so the dataset page shows the right title and credits. Not fatal: records still go.
     if let Some(body) = details_body(p) {
         if let Err(e) = post(dataset, key, body) { rep.details_error = Some(e.to_string()); }
@@ -108,6 +120,17 @@ pub fn publish(p: &Project, dataset: &str, key: &str, submit: bool, mut on_progr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_species_leave_rounded_and_unnamed() {
+        let t = chrono::NaiveDateTime::parse_from_str("2026-11-18 06:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
+        let r = row("Turtle beach north", 8.1234, 77.5678, t, "Chelonia mydas", 0.9, 1, Some("TURTLE_BEACH_0600.jpg".into()));
+        assert_eq!((r["lat"].as_f64(), r["lon"].as_f64()), (Some(8.5), Some(77.5)));
+        assert!(r["file"].is_null());
+        assert!(!r.to_string().contains("Turtle beach") && !r.to_string().contains("TURTLE"));
+        let r = row("Garden", 51.4321, -0.1234, t, "Erithacus rubecula", 0.9, 1, Some("a.wav".into()));
+        assert_eq!((r["lat"].as_f64(), r["site"].as_str(), r["file"].as_str()), (Some(51.4321), Some("Garden"), Some("a.wav")));
+    }
     use crate::live::{store, LiveReport, Row, Station};
 
     #[test]

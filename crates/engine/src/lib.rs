@@ -24,6 +24,7 @@ pub mod remove;
 pub mod review;
 pub mod run;
 pub mod scan;
+pub mod sensitive;
 pub mod share;
 pub mod sightings;
 pub mod store;
