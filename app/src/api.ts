@@ -22,7 +22,7 @@ export interface ImageBox { id: number; model: string; kind: "animal" | "human" 
 export interface ImageItem { id: number; path: string; deployment_id: number; site: string; taken_local: string | null; utc: string | null; width: number | null; height: number | null; lat: number | null; lon: number | null; boxes: ImageBox[]; focus: number | null; video: VideoRef | null }
 export interface VideoRef { video_id: number; file: string; start_s: number; end_s: number; frame_s: number | null; fps: number | null; clip: string | null }
 export interface ImageQuery { species?: number | null; model?: string | null; show?: string | null; offset?: number; limit?: number }
-export interface PublishReport { sent: number; added: number; duplicates: number; left_out: number; status: string | null; no_place_or_time: number; from_base: number; details_error: string | null }
+export interface PublishReport { sent: number; added: number; duplicates: number; left_out: number; status: string | null; no_place_or_time: number; from_base: number; protected: number; details_error: string | null }
 
 export interface ImportReport { rows: number; matched: number; added: number; unmatched: number; unmatched_examples: string[]; no_species: number; unknown_names: string[]; tables: number; model: string }
 export interface LiveReport { station: string; kind: string; key: string; from: string; to: string; rows: number; added: number; already: number; no_clip: number; no_species: number; model: string }

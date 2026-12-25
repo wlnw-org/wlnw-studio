@@ -1,0 +1,41 @@
+# Sensitive taxa: one scientific name per line (species, genus or family). Lines starting with # are ignored.
+# List the genera under each family too: most records carry only a species name, which is matched by itself and its genus.
+# Read by scripts/aws-export.py (whole degrees, station withheld, same matching as the map) and src/lib/sensitiveTaxa.ts
+# (OBIS records of these taxa are rounded to 0.1 degree before they are stored; the Listen feature queries
+# xeno-canto by species only, with no region, for species or genera listed here).
+# Sea turtles
+Cheloniidae
+Caretta
+Chelonia
+Eretmochelys
+Lepidochelys
+Natator
+Dermochelyidae
+Dermochelys
+# Dugong
+Dugong dugon
+# Sawfishes
+Pristidae
+Pristis
+Anoxypristis
+# Mammals at risk from poaching or collecting (live GBIF records are shown at 1 degree; see src/lib/connectors/gbif.ts)
+Rhinocerotidae
+Ceratotherium
+Diceros
+Rhinoceros
+Dicerorhinus
+Manidae
+Manis
+Phataginus
+Smutsia
+Elephantidae
+Loxodonta
+Elephas
+Panthera
+Neofelis
+Uncia
+Gorilla
+Pan
+Pongo
+Moschus
+Saiga tatarica
