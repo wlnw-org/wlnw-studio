@@ -2,7 +2,8 @@
 //! Memory stays small however long the file is.
 use crate::SR;
 use anyhow::{anyhow, Context, Result};
-use rubato::{FftFixedIn, Resampler};
+use rubato::audioadapter_buffers::direct::SequentialSliceOfVecs;
+use rubato::{Fft, FixedSync, Indexing, Resampler, WindowFunction};
 use std::path::Path;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{Decoder, DecoderOptions};
@@ -29,7 +30,7 @@ pub struct AudioStream {
     pub source_rate: u32,
     /// The rate windows are handed out at.
     pub rate: u32,
-    resampler: Option<FftFixedIn<f32>>,
+    resampler: Option<Fft<f32>>,
     pending: Vec<f32>,
     out: Vec<f32>,
     eof: bool,
@@ -89,7 +90,7 @@ pub fn open(path: &Path, rate: u32) -> Result<AudioStream> {
     // A damaged or crafted header could ask for an absurd rate, and the resampler would size its buffers from it.
     if !(1_000..=768_000).contains(&source_rate) { return Err(anyhow!("unsupported sample rate {source_rate} Hz")); }
     let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
-    let resampler = if source_rate == rate { None } else { Some(FftFixedIn::<f32>::new(source_rate as usize, rate as usize, 4096, 2, 1)?) };
+    let resampler = if source_rate == rate { None } else { Some(Fft::<f32>::new_custom(source_rate as usize, rate as usize, 4096, 2, 1, WindowFunction::BlackmanHarris2, FixedSync::Input)?) };
     Ok(AudioStream { src: Src::Sym { track: track.id, time_base: track.codec_params.time_base, format, decoder }, source_rate, rate, resampler, pending: Vec::new(), out: Vec::new(), eof: false, position: 0 })
 }
 
@@ -149,11 +150,18 @@ impl AudioStream {
                         let need = r.input_frames_next();
                         if self.pending.len() >= need {
                             let rest = self.pending.split_off(need);
-                            let res = r.process(&[std::mem::replace(&mut self.pending, rest)], None)?;
-                            self.out.extend_from_slice(&res[0]);
+                            let chunk = [std::mem::replace(&mut self.pending, rest)];
+                            let res = r.process(&SequentialSliceOfVecs::new(&chunk, 1, need)?, None)?;
+                            self.out.extend_from_slice(&res.take_data());
                         } else if self.eof && !self.pending.is_empty() {
-                            let res = r.process_partial(Some(&[std::mem::take(&mut self.pending)]), None)?;
-                            self.out.extend_from_slice(&res[0]);
+                            // Last piece: pad to a full chunk and tell the resampler how much is real.
+                            let len = self.pending.len();
+                            let mut last = std::mem::take(&mut self.pending);
+                            last.resize(need, 0.0);
+                            let chunk = [last];
+                            let idx = Indexing { input_offset: 0, output_offset: 0, partial_len: Some(len), active_channels_mask: None };
+                            let res = r.process(&SequentialSliceOfVecs::new(&chunk, 1, need)?, Some(&idx))?;
+                            self.out.extend_from_slice(&res.take_data());
                         } else { break; }
                     }
                 }
