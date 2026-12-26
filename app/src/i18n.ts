@@ -23,8 +23,6 @@ function detect(): Lang {
 let current: Lang = detect();
 if (typeof document !== "undefined") document.documentElement.lang = current;
 
-export function getLang(): Lang { return current; }
-
 export function setLang(lang: Lang) {
   current = lang;
   try { localStorage.setItem(KEY, lang); } catch { /* storage unavailable: applies for this session */ }
