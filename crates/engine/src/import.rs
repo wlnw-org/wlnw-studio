@@ -1,6 +1,6 @@
 //! Results made by other tools, brought in so a lab can review and publish without processing the audio again:
 //! BirdNET-Analyzer (CSV, combined table, Raven selection tables), BirdNET-Pi and BirdNET-Go detection exports, and
-//! Kaleidoscope id.csv (bats and birds). Each row is matched to a recording already in the project, by full path, else by
+//! Kaleidoscope id.csv (bats and birds), and Raven Pro selection tables annotated by hand. Each row is matched to a recording already in the project, by full path, else by
 //! file name (with the folder to break ties), else, for BirdNET-Pi/Go whose files are clips, by date and time.
 //! Imported rows become ordinary detections under a model id "import:<tool>", so review, thresholds and exports treat
 //! them like any model's; they have no embeddings, so similarity search is not offered for them.
@@ -16,6 +16,8 @@ use std::path::Path;
 pub const ANALYZER: &str = "import:birdnet-analyzer";
 pub const BIRDNET_PI: &str = "import:birdnet-pi";
 pub const KALEIDOSCOPE: &str = "import:kaleidoscope";
+/// Raven Pro selection tables made by hand (no Confidence column): every row is a person's answer.
+pub const RAVEN: &str = "import:raven";
 
 #[derive(Debug, Default, Serialize)]
 pub struct ImportReport {
@@ -106,7 +108,10 @@ fn detect(h: &[String]) -> Option<&'static str> {
     let has = |k: &str| h.iter().any(|x| x == k);
     if has("autoid") || has("manualid") { return Some(KALEIDOSCOPE); }
     let named = ["scientificname", "sciname", "commonname", "comname", "species"].iter().any(|k| has(k));
-    if named && (has("starts") || has("begintimes") || has("offset")) { return Some(ANALYZER); }
+    let timed = has("starts") || has("begintimes") || has("offset");
+    if named && timed { return Some(if has("begintimes") && !has("confidence") && !has("conf") { RAVEN } else { ANALYZER }); }
+    // Raven tables from a custom BirdNET-Analyzer classifier may carry the label only in Species Code.
+    if has("speciescode") && timed { return Some(ANALYZER); }
     if named && has("date") && has("time") { return Some(BIRDNET_PI); }
     None
 }
@@ -131,7 +136,8 @@ fn parse(text: &str) -> Option<(&'static str, Vec<Row>)> {
     let col = |keys: &[&str]| keys.iter().find_map(|k| h.iter().position(|x| x == k));
     let (c_file, c_folder) = (col(&["file", "beginpath", "filename", "infile", "filepath", "path"]), col(&["folder"]));
     let (c_off, c_start, c_end, c_dur) = (col(&["fileoffsets"]), col(&["starts", "begintimes", "offset", "start"]), col(&["ends", "endtimes", "end"]), col(&["duration"]));
-    let c_name = if format == KALEIDOSCOPE { col(&["autoid"]) } else { col(&["scientificname", "sciname", "species"]) };
+    // Species Code is BirdNET-Analyzer's eBird code, or the whole "Scientific_Common" label of a custom classifier.
+    let c_name = if format == KALEIDOSCOPE { col(&["autoid"]) } else { col(&["scientificname", "sciname", "species", "speciescode"]) };
     let (c_common, c_conf, c_manual) = (col(&["commonname", "comname"]), col(&["confidence", "matchratio", "conf"]), col(&["manualid"]));
     let (c_date, c_time) = (col(&["date"]), col(&["time"]));
     let rows = body.iter().map(|r| {
@@ -163,17 +169,26 @@ impl Names {
         Ok(Names { common })
     }
     fn resolve(&self, name: &str, common: &str) -> Option<(String, String)> {
+        // Custom BirdNET-Analyzer classes are labelled "Scientific name_Common name".
+        for s in [name, common] {
+            if let Some((sci, com)) = s.trim().split_once('_') {
+                if Self::scientific(sci.trim()) { return Some((sci.trim().to_string(), com.trim().to_string())); }
+            }
+        }
         let n = name.trim();
         if NOTHING.contains(&n.to_lowercase().as_str()) && NOTHING.contains(&common.trim().to_lowercase().as_str()) { return None; }
         if let Some(b) = BAT_CODES.iter().find(|b| b.0.eq_ignore_ascii_case(n)) { return Some((b.1.into(), b.2.into())); }
-        let looks_scientific = n.split_whitespace().count() >= 2 && n.chars().next().is_some_and(|c| c.is_uppercase())
-            && n.split_whitespace().nth(1).is_some_and(|w| w.chars().all(|c| c.is_lowercase() || c == '-'));
-        if looks_scientific {
+        if Self::scientific(n) {
             let common = if common.trim().is_empty() { self.common.values().find(|v| v.0 == n).map(|v| v.1.clone()).unwrap_or_default() } else { common.trim().to_string() };
             return Some((n.to_string(), common));
         }
         // Raven tables from BirdNET-Analyzer carry only the common name; Kaleidoscope bird IDs may be common names.
         [common.trim(), n].iter().filter(|s| !s.is_empty()).find_map(|s| self.common.get(&s.to_lowercase()).cloned())
+    }
+    /// Two or more words, the first capitalised, the second lower case: "Loris lyddekerianus".
+    fn scientific(n: &str) -> bool {
+        n.split_whitespace().count() >= 2 && n.chars().next().is_some_and(|c| c.is_uppercase())
+            && n.split_whitespace().nth(1).is_some_and(|w| w.chars().all(|c| c.is_lowercase() || c == '-'))
     }
 }
 
@@ -235,11 +250,19 @@ impl Recordings {
     }
 }
 
-/// The recording a per-file BirdNET-Analyzer table belongs to: "<recording>.BirdNET.results.csv" and the like.
+/// The recording a per-file table belongs to: "<recording>.BirdNET.results.csv" and the like from BirdNET-Analyzer,
+/// "<recording>.Table.1.selections.txt" or "<recording>.selections.txt" from Raven Pro.
 fn table_stem(table: &Path) -> Option<String> {
     let name = table.file_name()?.to_string_lossy().to_string();
     let lower = name.to_lowercase();
-    lower.find(".birdnet.").map(|i| name[..i].to_string())
+    if let Some(i) = lower.find(".birdnet.") { return Some(name[..i].to_string()); }
+    let i = [".selections.txt", ".selection.table.txt"].iter().find_map(|s| lower.strip_suffix(s).map(str::len))?;
+    let mut stem = &name[..i];
+    // Raven Pro adds ".Table.<n>" before the suffix.
+    if let Some((head, n)) = stem.rsplit_once('.') {
+        if let Some(h) = head.strip_suffix(".Table").or_else(|| head.strip_suffix(".table")) { if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) { stem = h; } }
+    }
+    Some(stem.to_string())
 }
 
 fn note(list: &mut Vec<String>, v: String) { if list.len() < 10 && !list.contains(&v) { list.push(v); } }
@@ -287,7 +310,8 @@ pub fn import(p: &Project, path: &Path, labels: &[Label]) -> Result<ImportReport
             let start = offset.or(row.start).unwrap_or(0.0).max(0.0);
             let end = if offset.is_some() { start + 3.0 } else { row.end.unwrap_or(start + 3.0) };
             let auto = names.resolve(&row.name, &row.common);
-            let label = if row.name.trim().is_empty() { &row.common } else { &row.name };
+            // Report the common name when there is one: Species Code may hold only an eBird code.
+            let label = if row.common.trim().is_empty() { &row.name } else { &row.common };
             if auto.is_none() && !NOTHING.contains(&label.trim().to_lowercase().as_str()) { note(&mut rep.unknown_names, label.clone()); }
             // Kaleidoscope's MANUAL ID is a reviewer's answer: the same species confirms the automatic ID, another one replaces it.
             let manual = row.manual.as_deref().map(|m| names.resolve(m, ""));
@@ -312,6 +336,8 @@ pub fn import(p: &Project, path: &Path, labels: &[Label]) -> Result<ImportReport
                 Ok(())
             };
             match (&auto, &manual) {
+                // A hand-made Raven Pro selection is a person's answer: confirmed, like a Kaleidoscope MANUAL ID.
+                (Some(a), None) if model == RAVEN => put(a, Some("yes"))?,
                 (Some(a), None) => put(a, None)?,
                 (Some(a), Some(Some(m))) if a.0 == m.0 => put(a, Some("yes"))?,
                 (Some(a), Some(m)) => { put(a, Some("no"))?; if let Some(m) = m { put(m, Some("yes"))?; } }
@@ -323,7 +349,7 @@ pub fn import(p: &Project, path: &Path, labels: &[Label]) -> Result<ImportReport
         }
     }
     tx.commit()?;
-    if rep.tables == 0 { bail!("No results table Studio can read was found in {}. It reads BirdNET-Analyzer CSV and Raven tables, BirdNET-Pi and BirdNET-Go detection exports, and Kaleidoscope id.csv.", path.display()); }
+    if rep.tables == 0 { bail!("No results table Studio can read was found in {}. It reads BirdNET-Analyzer CSV and Raven tables, Raven Pro selection tables, BirdNET-Pi and BirdNET-Go detection exports, and Kaleidoscope id.csv.", path.display()); }
     for (sid, model) in refit { crate::review::fit_threshold(p, sid, model, crate::review::TARGET)?; }
     rep.model = models.into_iter().collect::<Vec<_>>().join(", ");
     Ok(rep)
@@ -331,7 +357,7 @@ pub fn import(p: &Project, path: &Path, labels: &[Label]) -> Result<ImportReport
 
 /// "Kaleidoscope" for "import:kaleidoscope", for summaries.
 pub fn tool_name(model: &str) -> String {
-    model.split(", ").map(|m| match m { ANALYZER => "BirdNET-Analyzer", BIRDNET_PI => "BirdNET-Pi or BirdNET-Go", KALEIDOSCOPE => "Kaleidoscope", crate::live::MODEL => "a live station", x => x }).collect::<Vec<_>>().join(" and ")
+    model.split(", ").map(|m| match m { ANALYZER => "BirdNET-Analyzer", BIRDNET_PI => "BirdNET-Pi or BirdNET-Go", KALEIDOSCOPE => "Kaleidoscope", RAVEN => "Raven Pro", crate::live::MODEL => "a live station", x => x }).collect::<Vec<_>>().join(" and ")
 }
 
 /// One line for History.
@@ -433,5 +459,70 @@ mod tests {
         assert!(text.contains("/d/B,same.wav,8.00,4.00,Eptesicus fuscus,0.6000,Eptesicus fuscus"), "{text}");
         assert_eq!(parse(&text).unwrap().0, KALEIDOSCOPE);
         assert_eq!(crate::export::model_name(KALEIDOSCOPE), "Kaleidoscope");
+    }
+
+    #[test]
+    fn loris_custom_classifier() {
+        let loris = ("Loris lyddekerianus".to_string(), "Grey Slender Loris".to_string());
+        let species_of = |p: &Project, model: &str| -> Vec<(String, String)> {
+            p.db.prepare("SELECT s.scientific, s.common FROM detections d JOIN species s ON s.id = d.species WHERE d.model = ?1").unwrap()
+                .query_map([model], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|x| x.unwrap()).collect()
+        };
+        let verdict = |p: &Project, model: &str| -> Option<String> {
+            p.db.query_row("SELECT r.verdict FROM detections d JOIN reviews r ON r.detection_id = d.id WHERE d.model = ?1", [model], |r| r.get(0)).optional().unwrap()
+        };
+
+        // BirdNET-Analyzer combined CSV from a custom classifier.
+        let (dir, p) = project();
+        let f = write(dir.path(), "combined.csv", "Start (s),End (s),Scientific name,Common name,Confidence,File\n\
+            0.0,3.0,Loris lyddekerianus,Grey Slender Loris,0.8,/d/A/A_20250601_050000.wav\n");
+        assert_eq!(import(&p, &f, &[]).unwrap().added, 1);
+        assert_eq!(species_of(&p, ANALYZER), vec![loris.clone()]);
+
+        // Raven table written by BirdNET-Analyzer: the custom label is in Species Code.
+        let (dir, p) = project();
+        let f = write(dir.path(), "raven.txt", "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tLow Freq (Hz)\tHigh Freq (Hz)\tCommon Name\tSpecies Code\tConfidence\tBegin Path\tFile Offset (s)\n\
+            1\tSpectrogram 1\t1\t3.0\t6.0\t0\t15000\tGrey Slender Loris\tLoris lyddekerianus_Grey Slender Loris\t0.91\t/d/A/A_20250601_050000.wav\t3.0\n");
+        let r = import(&p, &f, &[]).unwrap();
+        assert_eq!((r.added, r.no_species, r.model.as_str()), (1, 0, ANALYZER));
+        assert_eq!(species_of(&p, ANALYZER), vec![loris.clone()]);
+
+        // Raven Pro hand annotation with a path: no Confidence column, so the row is a confirmed answer.
+        let (dir, p) = project();
+        let hand = "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tLow Freq (Hz)\tHigh Freq (Hz)\tSpecies";
+        let f = write(dir.path(), "hand.txt", &format!("{hand}\tBegin Path\n1\tSpectrogram 1\t1\t12.0\t14.5\t500\t3000\tLoris lyddekerianus_Grey Slender Loris\t/d/A/A_20250601_050000.wav\n"));
+        let r = import(&p, &f, &[]).unwrap();
+        assert_eq!((r.added, r.model.as_str()), (1, RAVEN));
+        assert_eq!(species_of(&p, RAVEN), vec![loris.clone()]);
+        assert_eq!(verdict(&p, RAVEN).as_deref(), Some("yes"));
+        let c: f64 = p.db.query_row("SELECT confidence FROM detections WHERE model = ?1", [RAVEN], |r| r.get(0)).unwrap();
+        assert_eq!(c, 1.0);
+        // The same table again adds nothing.
+        assert_eq!(import(&p, &f, &[]).unwrap().added, 0);
+
+        // Raven Pro hand annotation with no path: the recording comes from the table's file name.
+        let (dir, p) = project();
+        let f = write(dir.path(), "A_20250601_050000.Table.1.selections.txt", &format!("{hand}\n1\tSpectrogram 1\t1\t12.0\t14.5\t500\t3000\tLoris lyddekerianus_Grey Slender Loris\n"));
+        let r = import(&p, &f, &[]).unwrap();
+        assert_eq!((r.matched, r.added), (1, 1));
+        let file: i64 = p.db.query_row("SELECT file_id FROM detections WHERE model = ?1", [RAVEN], |r| r.get(0)).unwrap();
+        assert_eq!(file, 1);
+        assert_eq!(table_stem(Path::new("x/A_1.selections.txt")).as_deref(), Some("A_1"));
+        assert_eq!(table_stem(Path::new("A_1.WAV.Table.12.selections.txt")).as_deref(), Some("A_1.WAV"));
+
+        // An eBird code in Species Code still resolves through the common name.
+        let (dir, p) = project();
+        let f = write(dir.path(), "robin.txt", "Selection\tView\tChannel\tBegin Time (s)\tEnd Time (s)\tCommon Name\tSpecies Code\tConfidence\tBegin Path\n\
+            1\tSpectrogram 1\t1\t3.0\t6.0\tEuropean Robin\teurrob1\t0.9\t/d/A/A_20250601_050000.wav\n");
+        assert_eq!(import(&p, &f, &[]).unwrap().added, 1);
+        assert_eq!(species_of(&p, ANALYZER), vec![("Erithacus rubecula".into(), "European Robin".into())]);
+
+        // An underscore alone does not make a species.
+        let (dir, p) = project();
+        let f = write(dir.path(), "noise.csv", "Start (s),End (s),Scientific name,Common name,Confidence,File\n0.0,3.0,Noise_1,,0.5,/d/A/A_20250601_050000.wav\n");
+        let r = import(&p, &f, &[]).unwrap();
+        assert_eq!((r.added, r.no_species), (0, 1));
+        let n: i64 = p.db.query_row("SELECT COUNT(*) FROM species WHERE scientific LIKE 'Noise%'", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
     }
 }

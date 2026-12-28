@@ -138,13 +138,13 @@ export const fmtDuration = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5
 
 export const MODEL_NAMES: Record<string, string> = {
   "birdnet-2.4": "BirdNET", "perch-2.0": "Perch", wnc: "Wildlife Network Classifier", "speciesnet-4.0.3a": "SpeciesNet",
-  "import:birdnet-analyzer": "BirdNET-Analyzer (imported)", "import:birdnet-pi": "BirdNET-Pi or Go (imported)", "import:kaleidoscope": "Kaleidoscope (imported)",
+  "import:birdnet-analyzer": "BirdNET-Analyzer (imported)", "import:birdnet-pi": "BirdNET-Pi or Go (imported)", "import:kaleidoscope": "Kaleidoscope (imported)", "import:raven": "Raven Pro (imported)",
   "import:live-station": "Live station (imported)",
 };
 export const modelName = (id: string) => (MODEL_NAMES[id] ? t(MODEL_NAMES[id]) : id);
 /** Results imported from another tool: no audio was processed in Studio, so there are no embeddings to search. */
 export const isImported = (id: string) => id.startsWith("import:");
-const TAGS: Record<string, string> = { wnc: "WN Classifier", "import:birdnet-analyzer": "BirdNET-Analyzer", "import:birdnet-pi": "BirdNET-Pi/Go", "import:kaleidoscope": "Kaleidoscope", "import:live-station": "Live station" };
+const TAGS: Record<string, string> = { wnc: "WN Classifier", "import:birdnet-analyzer": "BirdNET-Analyzer", "import:birdnet-pi": "BirdNET-Pi/Go", "import:kaleidoscope": "Kaleidoscope", "import:raven": "Raven Pro", "import:live-station": "Live station" };
 /** Deployments made by importing from a live station (crates/engine/src/live.rs). */
 export const isLive = (d: { folder: string }) => d.folder.startsWith("live:");
 export const modelTag = (id: string) => TAGS[id] ?? modelName(id);
