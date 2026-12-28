@@ -6,6 +6,7 @@ Release notes for every version are in [docs/releases](docs/releases). The same 
 
 ## Released
 
+- [v0.1.30](docs/releases/v0.1.30.md)
 - [v0.1.29](docs/releases/v0.1.29.md)
 - [v0.1.28](docs/releases/v0.1.28.md)
 - [v0.1.27](docs/releases/v0.1.27.md)
