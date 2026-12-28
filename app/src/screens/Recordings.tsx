@@ -88,7 +88,7 @@ export default function Recordings({ summary, refresh, onError, next }: { summar
             <h3>{t("Import results from another tool")}</h3>
             <p className="muted">{t("Already ran BirdNET-Analyzer, BirdNET-Pi, BirdNET-Go or Kaleidoscope on these recordings? Import their results to review and publish them here without processing the audio again.")}
               {" "}{t("Studio reads BirdNET-Analyzer CSV and Raven selection tables, BirdNET-Pi and BirdNET-Go detection exports, and Kaleidoscope id.csv. Each row is matched to a recording added above by its path or file name (BirdNET-Pi and Go rows by date and time).")}
-              {" "}{t("Kaleidoscope manual IDs count as review answers.")}</p>
+              {" "}{t("Kaleidoscope manual IDs and Raven Pro selections you made by hand count as review answers. Results from your own BirdNET-Analyzer classifiers work too, including species no model knows.")}</p>
             <div className="row tight">
               <button onClick={() => importResults(false)} disabled={busy}>{t("Import a results file")}</button>
               <button onClick={() => importResults(true)} disabled={busy}>{t("Import a folder of results")}</button>

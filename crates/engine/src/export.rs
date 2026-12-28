@@ -33,7 +33,7 @@ fn utc(d: &Detection) -> String { d.utc.map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").t
 pub fn model_name(id: &str) -> String {
     match id { "birdnet-2.4" => "BirdNET 2.4".into(), "perch-2.0" => "Perch 2.0".into(), "batdetect2-uk" => "BatDetect2 UK".into(), x if x.starts_with("wnc") => "Wildlife Network Classifier".into(),
         // Imported results: the tool's name with no space, so WDX's classifier name/version split keeps it whole.
-        "import:birdnet-analyzer" => "BirdNET-Analyzer".into(), "import:birdnet-pi" => "BirdNET-Pi/BirdNET-Go".into(), "import:kaleidoscope" => "Kaleidoscope".into(), x => x.into() }
+        "import:birdnet-analyzer" => "BirdNET-Analyzer".into(), "import:birdnet-pi" => "BirdNET-Pi/BirdNET-Go".into(), "import:kaleidoscope" => "Kaleidoscope".into(), "import:raven" => "Raven Pro".into(), x => x.into() }
 }
 /// How a detection's species threshold was set, written next to every exported record so users of the data can judge it.
 pub struct Basis { pub threshold: f64, pub fitted: bool, pub reviewed: i64, pub precision: Option<f64> }
