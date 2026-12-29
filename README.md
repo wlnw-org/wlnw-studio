@@ -115,6 +115,8 @@ these cases only:
   1 degree and the year and week, to help train open regional classifiers. A random key kept on your computer lets you
   delete everything shared;
 - downloading a model (Perch 2.0 from Hugging Face), when you click Download;
+- downloading FFmpeg (from ffmpeg.martin-riedl.de on macOS and Linux, GitHub or gyan.dev on Windows), only when you
+  ask for video clips and it is not installed yet;
 - map tiles (OpenFreeMap) when you open the place picker;
 - a station on your own network (Wildlife Network Base or BirdNET-Go), when you add a live station or refresh it or play
   its clips; Studio only reads from it;
@@ -122,6 +124,8 @@ these cases only:
   publish are sent ([wlnw.org privacy policy](https://wlnw.org/privacy)).
 
 Studio has no analytics, no crash reporting and no accounts.
+
+Full policy, your rights and how to complain: [PRIVACY.md](PRIVACY.md).
 
 ## Contributing and support
 
