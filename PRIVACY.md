@@ -60,4 +60,5 @@ If a breach ever affects your personal data, you will be told as soon as possibl
 Protection Board of India and, where the GDPR applies, to the relevant authority within 72 hours.
 
 ## Children
-Studio is a tool for adults and collects no personal information about anyone it records.
+Studio is a tool for adults. Recordings and camera trap photos can catch people's voices or faces: they stay on your
+computer and Studio never sends them anywhere. Clips you publish or share are chosen by you.
